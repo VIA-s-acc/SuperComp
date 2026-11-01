@@ -48,25 +48,40 @@ inline void setup(Grid &g, Coeffs coeffs)
 }
 
 // Соседи по декартовой решётке процессов: по i (left/right) и по j (down/up).
+// Строка блока (li фиксирован) лежит в памяти подряд, столбец (lj фиксирован) — с шагом s,
+// для него тип column: ni чисел через s.
 struct Halo {
     MPI_Comm cart;
+    MPI_Datatype column;
     int left, right, down, up, ni, nj, s;
 
     Halo(MPI_Comm cart_, int ni_, int nj_) : cart(cart_), ni(ni_), nj(nj_), s(nj_ + 2)
     {
         MPI_Cart_shift(cart, 0, 1, &left, &right);
         MPI_Cart_shift(cart, 1, 1, &down, &up);
+        MPI_Type_vector(ni, 1, s, MPI_DOUBLE, &column);
+        MPI_Type_commit(&column);
     }
+    ~Halo() { MPI_Type_free(&column); }
 
-    // Обмен граничными строками блока с соседями слева и справа: строка li = 1 уходит левому
-    // соседу и приходит от него в li = 0, строка li = ni — правому, ответ приходит в li = ni+1.
+    // Строка li = 1 уходит левому соседу, от правого приходит в li = ni+1; и наоборот.
+    // Столбцы lj = 1 и lj = nj так же — соседям снизу и сверху.
+    // Угловые узлы гало не нужны: пятиточечный шаблон их не читает.
     void exchange(double *a) const
     {
         MPI_Sendrecv(a + s + 1, nj, MPI_DOUBLE, left, 0,
                      a + (ni + 1) * s + 1, nj, MPI_DOUBLE, right, 0, cart, MPI_STATUS_IGNORE);
         MPI_Sendrecv(a + ni * s + 1, nj, MPI_DOUBLE, right, 1,
                      a + 1, nj, MPI_DOUBLE, left, 1, cart, MPI_STATUS_IGNORE);
+        MPI_Sendrecv(a + s + 1, 1, column, down, 2,
+                     a + s + nj + 1, 1, column, up, 2, cart, MPI_STATUS_IGNORE);
+        MPI_Sendrecv(a + s + nj, 1, column, up, 3,
+                     a + s, 1, column, down, 3, cart, MPI_STATUS_IGNORE);
     }
+
+private:
+    Halo(const Halo &);
+    Halo &operator=(const Halo &);
 };
 
 struct IterLog {

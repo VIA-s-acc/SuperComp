@@ -1,0 +1,14 @@
+#BSUB -J mpi
+#BSUB -W 00:10
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -o mpi.%J.out
+#BSUB -e mpi.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+for p in 1 2 4; do
+    mpiexec -np $p ./solver 80 80
+done
+for p in 1 2 4; do
+    mpiexec -np $p ./solver 400 600
+done

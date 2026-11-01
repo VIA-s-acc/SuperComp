@@ -7,7 +7,7 @@
 #include "decomp.h"
 #include "solver.h"
 
-const int ATTEMPT = 1;
+const int ATTEMPT = 2;
 
 // Собирает решение со всех процессов на процесс 0 и пишет дамп: int32 M, int32 N,
 // затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.

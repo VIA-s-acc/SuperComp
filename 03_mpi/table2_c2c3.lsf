@@ -1,0 +1,29 @@
+#BSUB -J table2b
+#BSUB -W 00:20
+#BSUB -n 32
+#BSUB -x
+#BSUB -R "span[ptile=16]"
+#BSUB -m "polus-c2-ib.bmc.hpc.cs.msu.ru polus-c3-ib.bmc.hpc.cs.msu.ru"
+#BSUB -o table2b.%J.out
+#BSUB -e table2b.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
+hosts=$(echo $LSB_MCPU_HOSTS | awk '{ print $1, $3 }')
+run() {
+    mpiexec --bind-to core --map-by core "$@"
+}
+for rep in 1 2; do
+    for h in $hosts; do
+        for g in "400 600" "800 1200"; do
+            echo "== host=$h serial"
+            run -np 1 --host $h ../01_serial/solver $g
+            echo "== host=$h P=16"
+            run -np 16 --host $h:16 ./solver $g
+        done
+    done
+    for g in "400 600" "800 1200"; do
+        echo "== both hosts P=32"
+        run -np 32 ./solver $g
+    done
+done

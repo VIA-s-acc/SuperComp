@@ -7,7 +7,19 @@
 #include "decomp.h"
 #include "solver.h"
 
-const int ATTEMPT = 2;
+const int ATTEMPT = 3;
+
+// Какой компилятор стоит под mpicxx: на Polus это IBM XL, если не подменить через OMPI_CXX.
+// Clang-версия XL тоже определяет __GNUC__, поэтому XL проверяется первым.
+#if defined(__ibmxl__) || defined(__xlC__)
+const char *const COMPILER = "xl";
+#elif defined(__clang__)
+const char *const COMPILER = "clang";
+#elif defined(__GNUC__)
+const char *const COMPILER = "gcc";
+#else
+const char *const COMPILER = "other";
+#endif
 
 // Собирает решение со всех процессов на процесс 0 и пишет дамп: int32 M, int32 N,
 // затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
@@ -120,8 +132,8 @@ static int run(int argc, char **argv)
     if (rank == 0) {
         if (iters == (M - 1) * (N - 1))
             std::fprintf(stderr, "WARNING: iteration limit %d reached\n", iters);
-        std::printf("RESULT impl=mpi attempt=%d M=%d N=%d P=%d T=1 iters=%d time=%.6f w00=%.12f decomp=%dx%d\n",
-                    ATTEMPT, M, N, size, iters, time, w00, d.px, d.py);
+        std::printf("RESULT impl=mpi attempt=%d M=%d N=%d P=%d T=1 iters=%d time=%.6f w00=%.12f decomp=%dx%d cc=%s bin=%s\n",
+                    ATTEMPT, M, N, size, iters, time, w00, d.px, d.py, COMPILER, argv[0]);
     }
 
     int status = 0;

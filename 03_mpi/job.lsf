@@ -6,9 +6,11 @@
 #BSUB -e mpi.%J.err
 export LC_ALL=C
 source /polusfs/setenv/setup.SMPI
-for p in 1 2 4; do
-    mpiexec -np $p ./solver 80 80
-done
-for p in 1 2 4; do
-    mpiexec -np $p ./solver 400 600
+for rep in 1 2; do
+    ../01_serial/solver 400 600
+    for b in solver solver_xlopt solver_gcc; do
+        for p in 1 4; do
+            mpiexec -np $p ./$b 400 600
+        done
+    done
 done

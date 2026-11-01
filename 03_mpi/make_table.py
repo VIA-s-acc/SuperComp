@@ -29,9 +29,16 @@ def best(runs, key):
 
 
 def main():
-    if len(sys.argv) < 2:
-        sys.exit("usage: python3 make_table.py table2.*.out")
-    runs = parse(sys.argv[1:])
+    args = sys.argv[1:]
+    slow_paths = []
+    if "--slow" in args:
+        i = args.index("--slow")
+        slow_paths = args[i + 1:]
+        args = args[:i]
+    if not args:
+        sys.exit("usage: python3 make_table.py table2.*.out [--slow table2b.*.out]")
+    runs = parse(args)
+    slow = parse(slow_paths)
     out = Path(__file__).parent / "results"
     out.mkdir(exist_ok=True)
 
@@ -72,6 +79,18 @@ def main():
         if r and s80:
             md.append(f"| {p} | {r[3]} | {r[1]} | {r[0]:.4f} | {s80[0] / r[0]:.2f} | {r[2]:.12f} | {abs(r[2] - s80[2]):.1e} |")
 
+    slow_points = defaultdict(list)
+    if slow:
+        md += ["", "## Ускорение относительно serial на более медленном узле (c3, второй узел — c2)", "",
+               "| Процессы | Сетка M×N | Время serial, с | Время MPI, с | Ускорение |", "|---|---|---|---|---|"]
+        for M, N in [(400, 600), (800, 1200)]:
+            base = best(slow, ("serial", M, N, 1))
+            for p in [16, 32]:
+                r = best(slow, ("mpi", M, N, p))
+                if r and base:
+                    slow_points[f"{M}x{N}"].append((p, base[0] / r[0]))
+                    md.append(f"| {p} | {M}×{N} | {base[0]:.4f} | {r[0]:.4f} | {base[0] / r[0]:.2f} |")
+
     (out / "table2.md").write_text("\n".join(md) + "\n")
     (out / "table2.csv").write_text("\n".join(csv) + "\n")
     (out / "table2_rows.tex").write_text("\n".join(tex) + "\n")
@@ -87,6 +106,16 @@ def main():
                 markeredgecolor="white", markeredgewidth=1.5, label=name.replace("x", "×"))
         ax.annotate(f"{ys[-1]:.1f}", (xs[-1], ys[-1]), textcoords="offset points",
                     xytext=(8, label_dy), color=INK, fontsize=9)
+        sp = slow_points.get(name)
+        if sp:
+            xs, ys = zip(*sp)
+            ax.plot(xs, ys, color=color, linewidth=1.5, linestyle=(0, (2, 2)), marker=marker, markersize=7,
+                    markerfacecolor="white", markeredgecolor=color, markeredgewidth=1.5)
+            ax.annotate(f"{ys[-1]:.1f}", (xs[-1], ys[-1]), textcoords="offset points",
+                        xytext=(8, label_dy), color=INK, fontsize=9)
+    if slow_points:
+        ax.plot([], [], color=MUTED, linewidth=1.5, linestyle=(0, (2, 2)), marker="o",
+                markerfacecolor="white", markeredgecolor=MUTED, label="база — более медленный узел")
     ax.axvspan(22, 40, color=GRID, alpha=0.6, linewidth=0)
     ax.text(23, 1.2, "2 узла", color=MUTED, fontsize=9)
     ax.set_xscale("log", base=2)

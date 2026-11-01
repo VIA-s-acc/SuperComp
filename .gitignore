@@ -12,3 +12,11 @@ __pycache__/
 02_openmp/report/*.fls
 02_openmp/report/*.fdb_latexmk
 02_openmp/report/*.synctex.gz
+03_mpi/run_tests
+03_mpi/dumps/
+03_mpi/report/*.aux
+03_mpi/report/*.log
+03_mpi/report/*.out
+03_mpi/report/*.fls
+03_mpi/report/*.fdb_latexmk
+03_mpi/report/*.synctex.gz

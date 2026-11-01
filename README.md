@@ -10,6 +10,7 @@
 |---|---|
 | `01_serial` | последовательная программа |
 | `02_openmp` | OpenMP-программа, тесты, таблица 1, отчёт `report/report.pdf` |
+| `03_mpi` | MPI-программа, тесты, таблица 2, отчёт `report/report.pdf` |
 
 В каждой папке `runs/aN/` — попытки: код, LSF-задача, вывод IBM Polus и README с разбором.
 
@@ -31,16 +32,20 @@ OMP_NUM_THREADS=4 ./solver 800 1200    # M N [delta]
 ```bash
 bsub < 01_serial/job.lsf      # последовательная программа
 bsub < 02_openmp/table1.lsf   # таблица 1: serial-база и OpenMP на 2–32 нитях, узел целиком
+bsub < 03_mpi/table2.lsf      # таблица 2: serial-база и MPI на 1–32 процессах, два узла
 ```
 
-Нити привязываются к ядрам в LSF-файле (`GOMP_CPU_AFFINITY`, одна нить на ядро).
+Нити привязываются к ядрам в LSF-файле (`GOMP_CPU_AFFINITY`, одна нить на ядро), MPI-процессы —
+`mpiexec --bind-to core --map-by core`. LSF-задачи запускаются из папки этапа.
 
 ## Таблицы, графики и отчёт
 
 ```bash
 02_openmp/build_report.sh
+03_mpi/build_report.sh
 ```
 
 Строит `02_openmp/results/` (таблица 1, графики ускорения, сходимости и ошибки по итерациям,
-рисунки решения) из вывода Polus в `02_openmp/runs/table1/` и собирает `02_openmp/report/report.pdf`.
+рисунки решения) из вывода Polus в `02_openmp/runs/table1/` и собирает `02_openmp/report/report.pdf`;
+второй — то же для MPI (`03_mpi/results/`, `03_mpi/report/report.pdf`).
 Нужны Python 3 с `numpy` и `matplotlib` и `xelatex`.

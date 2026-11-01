@@ -84,6 +84,52 @@ private:
     Halo &operator=(const Halo &);
 };
 
+// Собирает решение со всех процессов на процесс 0: (M+1)(N+1) значений, узел (i,j) под индексом
+// i*(N+1)+j, на границе квадрата — v0. На остальных процессах возвращает пустой вектор.
+inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
+{
+    int rank, size;
+    MPI_Comm_rank(cart, &rank);
+    MPI_Comm_size(cart, &size);
+
+    std::vector<double> block(size_t(g.ni) * g.nj);
+    for (int li = 1; li <= g.ni; li++)
+        for (int lj = 1; lj <= g.nj; lj++)
+            block[size_t(li - 1) * g.nj + lj - 1] = g.w[li * g.s + lj];
+
+    int shape[4] = {g.i0, g.ni, g.j0, g.nj};
+    std::vector<int> shapes(rank == 0 ? 4 * size : 1);
+    MPI_Gather(shape, 4, MPI_INT, &shapes[0], 4, MPI_INT, 0, cart);
+
+    std::vector<int> counts(size), displs(size);
+    std::vector<double> blocks(1);
+    if (rank == 0) {
+        int total = 0;
+        for (int q = 0; q < size; q++) {
+            counts[q] = shapes[4 * q + 1] * shapes[4 * q + 3];
+            displs[q] = total;
+            total += counts[q];
+        }
+        blocks.resize(total);
+    }
+    MPI_Gatherv(&block[0], int(block.size()), MPI_DOUBLE, &blocks[0], &counts[0], &displs[0], MPI_DOUBLE, 0, cart);
+
+    std::vector<double> w;
+    if (rank != 0)
+        return w;
+    w.resize(size_t(g.M + 1) * (g.N + 1));
+    for (int i = 0; i <= g.M; i++)
+        for (int j = 0; j <= g.N; j++)
+            w[size_t(i) * (g.N + 1) + j] = v0(A1 + i * g.h1, A2 + j * g.h2);
+    for (int q = 0; q < size; q++) {
+        const int *sh = &shapes[4 * q];
+        for (int a = 0; a < sh[1]; a++)
+            for (int b = 0; b < sh[3]; b++)
+                w[size_t(sh[0] + a) * (g.N + 1) + sh[2] + b] = blocks[displs[q] + a * sh[3] + b];
+    }
+    return w;
+}
+
 struct IterLog {
     int k;
     double dw, res;

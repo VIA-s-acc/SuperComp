@@ -47,7 +47,7 @@ def main():
           "P ≤ 16 — один узел, P = 32 — два узла по 16 процессов, процесс на ядро.", "",
           "| Процессы | Разбиение | Сетка M×N | Итерации | Время, с | Ускорение |", "|---|---|---|---|---|---|"]
     csv = ["procs,decomp,M,N,iters,time,speedup"]
-    tex = []
+    tex, tex_serial, tex80, tex_slow = [], [], [], []
     points = defaultdict(list)
     for M, N in [(400, 600), (800, 1200)]:
         base = best(runs, ("serial", M, N, 1))
@@ -69,6 +69,7 @@ def main():
         r = best(runs, ("serial", M, N, 1))
         if r:
             md.append(f"| {M}×{N} | {r[1]} | {r[0]:.4f} | {r[2]:.12f} |")
+            tex_serial.append(f"${M}\\times{N}$ & {r[1]} & {r[0]:.4f} & {r[2]:.12f} \\\\")
 
     md += ["", "## 80×80: MPI против serial", "",
            "| Процессы | Разбиение | Итерации | Время, с | Ускорение | w(0,0) | Отличие от serial |",
@@ -78,6 +79,9 @@ def main():
         r = best(runs, ("mpi", 80, 80, p))
         if r and s80:
             md.append(f"| {p} | {r[3]} | {r[1]} | {r[0]:.4f} | {s80[0] / r[0]:.2f} | {r[2]:.12f} | {abs(r[2] - s80[2]):.1e} |")
+            d = abs(r[2] - s80[2])
+            tex80.append(f"{p} & {r[3].replace('x', r'$\times$')} & {r[1]} & {r[0]:.4f} & {s80[0] / r[0]:.2f} & "
+                         f"{r[2]:.12f} & {f'{d:.0e}' if d else '0'} \\\\")
 
     slow_points = defaultdict(list)
     if slow:
@@ -90,10 +94,14 @@ def main():
                 if r and base:
                     slow_points[f"{M}x{N}"].append((p, base[0] / r[0]))
                     md.append(f"| {p} | {M}×{N} | {base[0]:.4f} | {r[0]:.4f} | {base[0] / r[0]:.2f} |")
+                    tex_slow.append(f"{p} & ${M}\\times{N}$ & {base[0]:.3f} & {r[0]:.4f} & {base[0] / r[0]:.2f} \\\\")
 
     (out / "table2.md").write_text("\n".join(md) + "\n")
     (out / "table2.csv").write_text("\n".join(csv) + "\n")
     (out / "table2_rows.tex").write_text("\n".join(tex) + "\n")
+    (out / "serial_rows.tex").write_text("\n".join(tex_serial) + "\n")
+    (out / "t80_rows.tex").write_text("\n".join(tex80) + "\n")
+    (out / "slow_rows.tex").write_text("\n".join(tex_slow) + "\n")
 
     fig, ax = plt.subplots(figsize=(6.4, 4.4), dpi=150)
     ax.plot([1, 32], [1, 32], linestyle=(0, (4, 3)), color=MUTED, linewidth=1.2, label="идеальное")

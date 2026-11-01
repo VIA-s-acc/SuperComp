@@ -21,44 +21,12 @@ const char *const COMPILER = "gcc";
 const char *const COMPILER = "other";
 #endif
 
-// Собирает решение со всех процессов на процесс 0 и пишет дамп: int32 M, int32 N,
-// затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
-static bool gather_dump(const char *path, const Grid &g, MPI_Comm cart, int rank, int size)
+// Пишет дамп решения: int32 M, int32 N, затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
+static bool gather_dump(const char *path, const Grid &g, MPI_Comm cart, int rank)
 {
-    std::vector<double> block(size_t(g.ni) * g.nj);
-    for (int li = 1; li <= g.ni; li++)
-        for (int lj = 1; lj <= g.nj; lj++)
-            block[size_t(li - 1) * g.nj + lj - 1] = g.w[li * g.s + lj];
-
-    int shape[4] = {g.i0, g.ni, g.j0, g.nj};
-    std::vector<int> shapes(rank == 0 ? 4 * size : 1);
-    MPI_Gather(shape, 4, MPI_INT, &shapes[0], 4, MPI_INT, 0, cart);
-
-    std::vector<int> counts(size), displs(size);
-    std::vector<double> blocks(1);
-    if (rank == 0) {
-        int total = 0;
-        for (int q = 0; q < size; q++) {
-            counts[q] = shapes[4 * q + 1] * shapes[4 * q + 3];
-            displs[q] = total;
-            total += counts[q];
-        }
-        blocks.resize(total);
-    }
-    MPI_Gatherv(&block[0], int(block.size()), MPI_DOUBLE, &blocks[0], &counts[0], &displs[0], MPI_DOUBLE, 0, cart);
-
+    std::vector<double> w = gather(g, cart);
     int ok = 1;
     if (rank == 0) {
-        std::vector<double> w(size_t(g.M + 1) * (g.N + 1));
-        for (int i = 0; i <= g.M; i++)
-            for (int j = 0; j <= g.N; j++)
-                w[size_t(i) * (g.N + 1) + j] = v0(A1 + i * g.h1, A2 + j * g.h2);
-        for (int q = 0; q < size; q++) {
-            const int *sh = &shapes[4 * q];
-            for (int a = 0; a < sh[1]; a++)
-                for (int b = 0; b < sh[3]; b++)
-                    w[size_t(sh[0] + a) * (g.N + 1) + sh[2] + b] = blocks[displs[q] + a * sh[3] + b];
-        }
         FILE *out = std::fopen(path, "wb");
         int32_t mn[2] = {g.M, g.N};
         ok = out && std::fwrite(mn, sizeof mn, 1, out) == 1 && std::fwrite(&w[0], sizeof(double), w.size(), out) == w.size();
@@ -137,7 +105,7 @@ static int run(int argc, char **argv)
     }
 
     int status = 0;
-    if (dump && !gather_dump(dump, g, cart, rank, size)) {
+    if (dump && !gather_dump(dump, g, cart, rank)) {
         if (rank == 0)
             std::fprintf(stderr, "cannot write %s\n", dump);
         status = 1;

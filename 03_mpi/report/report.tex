@@ -1,0 +1,348 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setmainfont{PT Serif}
+\setsansfont{PT Sans}
+\setmonofont{Menlo}[Scale=0.85]
+\newfontfamily\cyrillicfont{PT Serif}
+\newfontfamily\cyrillicfontsf{PT Sans}
+\newfontfamily\cyrillicfonttt{Menlo}[Scale=0.85]
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{caption}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../results/}}
+\captionsetup{font=small,labelsep=period}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt}
+\makeatother
+
+\makeatletter
+\let\inputrows\@@input
+\makeatother
+\newcommand{\student}{Хроян Георгий Овикович, группа 609}
+
+\title{Суперкомпьютерное моделирование и технологии\\[0.3em]
+\large Задание 1, вариант 18. Этап 2: MPI-программа}
+\author{\student}
+\date{Ноябрь 2026}
+
+\begin{document}
+\maketitle
+
+\section{Постановка задачи}
+
+В области $D = \{(x,y): -1<x,y<1\} \setminus \{(x-1)^2+(y-1)^2 \le 1\}$ (квадрат без четверти
+круга с центром в $(1,1)$) решается задача Дирихле
+\[
+-\Delta u = 1, \quad (x,y)\in D, \qquad u = \sin(x+y), \quad (x,y)\in\gamma = \partial D.
+\]
+Метод фиктивных областей переносит задачу в квадрат $\Pi=(-1,1)^2$:
+$-\Delta v + Q\,(v - v_0) = F$, $v|_{\partial\Pi} = v_0 = \sin(x+y)$, где $Q=0$, $F=1$ в $D$ и
+$Q=1/\varepsilon^2$, $F=0$ в фиктивной области, $\varepsilon = h^2$, $h=\max(h_1,h_2)$.
+Разностная схема на сетке $x_i=-1+ih_1$, $y_j=-1+jh_2$, $h_1=2/M$, $h_2=2/N$:
+\[
+-w_{\bar x x,ij} - w_{\bar y y,ij} + Q_{ij} w_{ij} = F_{ij} + Q_{ij} v_0(x_i,y_j),
+\qquad F_{ij}=s_{ij},\quad Q_{ij}=(1-s_{ij})/\varepsilon^2,
+\]
+где $s_{ij}$ — доля площади клетки $[x_i\pm h_1/2]\times[y_j\pm h_2/2]$, лежащая в $D$ (вычисляется
+точно). Система решается методом сопряжённых градиентов с диагональным предобуславливателем
+$D_{ij} = 2/h_1^2+2/h_2^2+Q_{ij}$ от $w^{(0)}=0$ до $\|w^{(k+1)}-w^{(k)}\|_E<\delta=10^{-6}$.
+Подробно постановка, схема, последовательная и OpenMP-программы описаны в отчёте по этапу 1.
+
+\section{Разбиение области на домены}
+
+Внутренние узлы сетки, $(M-1)\times(N-1)$, делятся между $P$ процессами на $p_x\times p_y$
+прямоугольных блоков, $p_xp_y=P$. По каждому направлению $n$ узлов делятся на $p$ частей так, что
+первые $n \bmod p$ частей получают $\lfloor n/p\rfloor+1$ узлов, остальные — $\lfloor n/p\rfloor$.
+Поэтому число узлов по $x$ и по $y$ у любых двух блоков отличается не больше чем на единицу.
+
+Из всех разложений $P=p_xp_y$ выбирается то, у которого худшее по блокам отношение числа узлов
+по $x$ и по $y$ (или обратное, если оно больше) минимально. Требование задания — отношение
+в $[1/2,2]$ — выполнено для всех сеток и чисел процессов таблицы~\ref{tab:mpi} (худшее отношение
+1.52, рис.~\ref{fig:decomp}). Единственное исключение — сетка $80\times80$ на двух процессах:
+блоки $79\times40$ и $79\times39$ узлов, отношение $79/39=2.026$; другого разбиения
+на два процесса нет, программа печатает предупреждение.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{decomposition.png}
+\caption{Разбиение сетки $400\times600$ на 8, 16 и 32 блока. Дуга — граница $\gamma$, светлая
+область над ней — фиктивная.}
+\label{fig:decomp}
+\end{figure}
+
+\section{MPI-программа}
+
+\textbf{Файлы.} \texttt{decomp.h} — разбиение; \texttt{problem.h} — геометрия и коэффициенты
+(без изменений с этапа 1); \texttt{solver.h} — блок процесса, обмен, метод сопряжённых
+градиентов и сборка решения; \texttt{solver.cpp} — запуск, замер времени и вывод;
+\texttt{test.cpp} — тесты.
+
+\textbf{Блок процесса.} Процессы образуют декартову решётку $p_x\times p_y$
+(\texttt{MPI\_Cart\_create}). Процесс хранит свои $n_i\times n_j$ узлов и слой фиктивных узлов
+(гало) шириной один узел — массивы размера $(n_i+2)(n_j+2)$. В гало на границе квадрата
+записано $v_0$, внутри квадрата его заполняет обмен с соседями. Коэффициенты процесс вычисляет
+сам для своих узлов, без пересылок.
+
+\textbf{Обмен.} Перед каждым умножением $Ap$ процесс отправляет соседям свои крайние строки и
+столбцы $p$ и получает их значения в гало. Строка блока лежит в памяти подряд, столбец — с шагом
+$n_j+2$, для него заведён производный тип \texttt{MPI\_Type\_vector}. Обмен по каждому направлению —
+\texttt{MPI\_Sendrecv}, у процесса на краю решётки сосед \texttt{MPI\_PROC\_NULL}:
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=single,framesep=2mm]
+MPI_Type_vector(ni, 1, s, MPI_DOUBLE, &column);   // столбец: ni чисел с шагом s
+...
+// первая своя строка уходит левому соседу, первая строка правого приходит в гало
+MPI_Sendrecv(a + s + 1,        nj, MPI_DOUBLE, left,  0,
+             a + (ni + 1) * s + 1, nj, MPI_DOUBLE, right, 0, cart, MPI_STATUS_IGNORE);
+// первый свой столбец уходит нижнему соседу, первый столбец верхнего приходит в гало
+MPI_Sendrecv(a + s + 1,        1, column, down, 2,
+             a + s + nj + 1,   1, column, up,   2, cart, MPI_STATUS_IGNORE);
+// и ещё два вызова в обратных направлениях (right -> left, up -> down)
+\end{Verbatim}
+
+\textbf{Скалярные произведения.} Каждый процесс суммирует по своим узлам, затем
+\texttt{MPI\_Allreduce} складывает частичные суммы. Суммы считаются в тех же циклах, что и
+обновление векторов, поэтому за итерацию три прохода по блоку, один обмен гало и два
+\texttt{MPI\_Allreduce}: $\{(Ap,p),(p,p)\}$ и $\{(z,r),(r,r)\}$. Итерации и проверка остановки
+одинаковы на всех процессах.
+
+\textbf{Время и решение.} Время — \texttt{MPI\_Wtime} от построения сетки до конца итераций,
+максимум по процессам. С ключом \texttt{-{}-dump} решение собирается на процесс 0
+(\texttt{MPI\_Gatherv}).
+
+\textbf{Сборка и запуск на Polus.} \texttt{mpicxx} на Polus по умолчанию вызывает компилятор
+IBM XL; программа собирается GCC 4.8.5 (\texttt{OMPI\_CXX=g++}), тем же компилятором, что
+последовательная и OpenMP-программы, \texttt{-O3 -mcpu=power8}. Узел Polus — 2 сокета по 10 ядер
+POWER8 по 8 аппаратных потоков, LSF даёт 20 слотов на узел. Задание занимает узлы целиком
+(\texttt{-x}), по 16 процессов на узел (\texttt{span[ptile=16]}); 32 процесса — на двух узлах.
+Каждый процесс привязан к своему ядру: \texttt{mpiexec -{}-bind-to core -{}-map-by core}.
+
+\section{История попыток}
+
+Попытки сохранены в каталоге \texttt{03\_mpi/runs} вместе с выводом Polus.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Попытки MPI-программы на Polus (сетка $400\times600$, если не указано иное).}
+\label{tab:attempts}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}cL{6.3cm}L{6.6cm}@{}}
+\toprule
+№ & Изменение & Результат \\
+\midrule
+1 & разбиение, блоки с гало, \texttt{MPI\_Allreduce}; обмен только строками (соседи по $x$) &
+$80\times80$: на 2 и 4 процессах 170 итераций и $w(0,0)=-0.0058$ вместо $0.2411$ — решается
+другая задача \\
+2 & обмен в четыре стороны, столбцы через \texttt{MPI\_Type\_vector} &
+решение верное; но на одном процессе 4.28~с против 2.33~с у последовательной программы \\
+3 & та же программа, собранная XL, XL с \texttt{-qarch=pwr8} и GCC &
+все три — 4.28~с: причина не в компиляторе. Найдена по ассемблеру (см. ниже) \\
+4 & суммы скалярных произведений — в локальных переменных; сборка GCC &
+на одном процессе 2.17~с; ускорение на 4 процессах 4.0 \\
+5 & два узла целиком, привязка процесса к ядру &
+16 процессов: ускорение 15.4 против 10.3 без привязки; 32 — 28.6 против 11.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Замедление в попытках 2–3.} Суммы копились прямо в массиве, который затем передаётся
+в \texttt{MPI\_Allreduce}:
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=single,framesep=2mm]
+double sums[2] = {0, 0};              // было              double pAp = 0, pp = 0;          // стало
+for (...) {                           //                    for (...) {
+    Ap[k] = ...;                      //                        Ap[k] = ...;
+    sums[0] += Ap[k] * p[k];          //                        pAp += Ap[k] * p[k];
+    sums[1] += p[k] * p[k];           //                        pp += p[k] * p[k];
+}                                     //                    }
+MPI_Allreduce(MPI_IN_PLACE, sums, ...);                     double sums[2] = {pAp, pp};
+                                                            MPI_Allreduce(MPI_IN_PLACE, sums, ...);
+\end{Verbatim}
+
+Адрес \texttt{sums} уходит во внешнюю функцию, и компилятор не может доказать, что запись
+в \texttt{Ap[k]} не меняет этот массив. Поэтому на каждом узле он загружает суммы из памяти и
+сохраняет обратно, каждое сложение ждёт предыдущее через память, и цикл не векторизуется.
+Локальные переменные, адрес которых никуда не передаётся, живут в регистрах. Исправление
+ускорило программу на одном процессе в 1.97 раза; после него сборка XL оказалась в 1.33 раза
+быстрее GCC (1.63~с), но для таблицы выбран GCC: результат совпадает с последовательной
+программой побитово, и ускорение не смешивается с выигрышем от другого компилятора.
+
+\textbf{Привязка процессов} (попытка 5, рис.~\ref{fig:binding}). Без неё процессы перемещаются
+между аппаратными потоками, и несколько процессов могут оказаться на одном ядре. До 4 процессов
+это незаметно, а на 16 и 32 процессах ускорение падает в 1.5 и 2.6 раза.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{binding_mpi.png}
+\caption{Ускорение на сетке $400\times600$ с раскладкой процессов по умолчанию и с привязкой
+процесса к ядру (попытка 5; serial и $P\le16$ — узел polus-c3, $P=32$ — polus-c3 и polus-c4).}
+\label{fig:binding}
+\end{figure}
+
+\section{Тестирование}
+
+Тесты (\texttt{test.cpp}) запускаются командой \texttt{make test} на 1, 2, 3, 4 и 6 процессах.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Тесты MPI-программы.}
+\label{tab:tests}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}L{5.6cm}L{8.9cm}@{}}
+\toprule
+Что проверяется & Результат \\
+\midrule
+Разбиение: сетки $80\times80$, $400\times600$, $800\times1200$, $41\times67$, $P=1\ldots32$ &
+$p_xp_y=P$, блоки покрывают каждый узел ровно один раз, размеры отличаются не больше чем на 1 \\
+Разбиение: конфигурации таблицы~\ref{tab:mpi} & худшее отношение 1.515 $\le 2$;
+$80\times80$ на 2 процессах — 2.026 (ожидаемое нарушение) \\
+Обмен гало, сетка $41\times67$ & каждый узел гало получает значение соседа (на 6 процессах
+проверено 292 узла) \\
+Решение на $P$ процессах против одного, $80\times80$ и $41\times67$ &
+то же число итераций (167 и 118), $\max|w_P-w_1| \le 2\cdot10^{-15}$ \\
+Эталон $80\times80$ & 167 итераций, $w(0,0)=0.241097385417$, как у последовательной программы \\
+История итераций & одна запись на итерацию, остановка на первой с
+$\|w^{(k+1)}-w^{(k)}\|_E<\delta$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Тесты чувствительны к ошибке попытки 1: если убрать обмен столбцами, на двух процессах падают
+четыре теста — 80 неверных узлов гало, 170 итераций вместо 167 и $w(0,0)=-0.0058$.
+
+\section{Результаты}
+
+Расчёты выполнены на IBM Polus в одном задании на двух эксклюзивных узлах: polus-c4 (последовательная
+программа и $P\le16$) и polus-c3 (вторая половина процессов при $P=32$). Каждая конфигурация
+запущена дважды, в таблицах — минимальное время. Ускорение $S = T_{\text{serial}}/T_{\text{MPI}}$ на
+той же сетке, $T_{\text{serial}}$ — последовательная программа этапа 1 в том же задании.
+
+\begin{table}[htbp]
+\centering\small
+\caption{MPI против последовательной программы, сетка $80\times80$.}
+\label{tab:t80}
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+Процессы & Разбиение & Итерации & Время, с & Ускорение & $w(0,0)$ & $|w-w_{\text{serial}}|$ \\
+\midrule
+\inputrows ../results/t80_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+На сетке $80\times80$ (табл.~\ref{tab:t80}, рис.~\ref{fig:check80}) решение на 1, 2 и 4 процессах
+совпадает с последовательным: то же число итераций и тот же $w(0,0)$ во всех 12 знаках. Работы
+мало, и обмен с \texttt{MPI\_Allreduce} заметны: ускорение на 4 процессах — 2.7.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{check80.png}
+\caption{Сетка $80\times80$: последовательная программа, MPI на 4 процессах (пунктир — границы
+блоков) и модуль разности. Расчёт на Mac, программы собраны разными компиляторами (GCC и Clang),
+поэтому разность порядка $10^{-14}$; на Polus, где обе собраны GCC, $w(0,0)$ совпадает побитово.}
+\label{fig:check80}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Последовательная программа (база для ускорения), узел polus-c4.}
+\label{tab:serial}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Сетка $M\times N$ & Итерации & Время, с & $w(0,0)$ \\
+\midrule
+\inputrows ../results/serial_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Результаты расчётов на ПВС IBM Polus (MPI-код).}
+\label{tab:mpi}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Процессы & Разбиение & Сетка $M\times N$ & Итерации & Время, с & Ускорение \\
+\midrule
+\inputrows ../results/table2_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.66\textwidth]{speedup_mpi.png}
+\caption{Ускорение MPI-программы. Сплошные линии — табл.~\ref{tab:mpi} (база — polus-c4);
+пунктир — табл.~\ref{tab:slow} (база — более медленный узел polus-c3).}
+\label{fig:speedup}
+\end{figure}
+
+\textbf{32 процесса.} На 32 процессах (табл.~\ref{tab:mpi}) ускорение не растёт: 14.6 против 14.7
+на $400\times600$. Причина — разная скорость узлов. Последовательная программа на polus-c3 считает
+$400\times600$ за 4.55~с, на polus-c4 — за 2.33~с, $800\times1200$ — за 34.4~с против 17.7~с.
+Время программы — максимум по процессам; процессы на polus-c3 делают $1/32$ работы почти вдвое
+медленнее, это столько же, сколько $1/16$ работы на polus-c4. Чтобы проверить, что ограничивает
+узел, а не обмен между узлами, выполнен отдельный расчёт на узлах polus-c3 и polus-c2
+с последовательной программой и 16 процессами на polus-c3 (табл.~\ref{tab:slow}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Ускорение относительно последовательной программы на более медленном узле (polus-c3);
+$P=16$ — polus-c3, $P=32$ — polus-c3 и polus-c2.}
+\label{tab:slow}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+Процессы & Сетка $M\times N$ & $T_{\text{serial}}$, с & Время, с & Ускорение \\
+\midrule
+\inputrows ../results/slow_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+Относительно последовательной программы на том же медленном узле 32 процесса на двух узлах дают
+ускорение 28.2 и 31.5: обмен гало и \texttt{MPI\_Allreduce} между узлами почти не замедляют расчёт.
+
+\IfFileExists{../results/solution_mpi.png}{%
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.56\textwidth]{solution_mpi.png}
+\caption{Решение на сетке $800\times1200$, полученное MPI-программой на 16 процессах (Polus) и
+собранное на процесс 0; пунктир — границы блоков $4\times4$.}
+\label{fig:solution}
+\end{figure}}{}
+
+\section{Выводы}
+
+\begin{itemize}
+\item MPI-программа даёт то же решение, что последовательная: то же число итераций на любом числе
+процессов, $w(0,0)$ совпадает до $10^{-12}$ (разница — порядок суммирования в
+\texttt{MPI\_Allreduce}).
+\item На одном узле ускорение почти линейное: 14.7 и 15.7 на 16 процессах против 12.2 и 15.2
+у OpenMP-программы на 16 нитях. У процессов MPI нет общих данных, и каждый работает со своим
+небольшим блоком.
+\item На двух узлах масштабирование ограничивает скорость узлов, а не обмен: относительно
+последовательной программы на медленном узле 32 процесса дают 28.2 и 31.5.
+\item Для ускорения решающими оказались два изменения: суммы скалярных произведений в локальных
+переменных (вдвое быстрее на одном процессе) и привязка процесса к ядру (в 1.5–2.6 раза
+на 16–32 процессах).
+\item Узлы Polus заметно различаются по скорости (polus-c3 почти вдвое медленнее polus-c4), поэтому
+ускорение считается только относительно последовательной программы в том же задании.
+\end{itemize}
+\end{document}

@@ -1,0 +1,13 @@
+#BSUB -J mpitest
+#BSUB -W 00:10
+#BSUB -n 16
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -o test.%J.out
+#BSUB -e test.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+for p in 1 2 3 4 6 8 16; do
+    mpiexec --bind-to core --map-by core -np $p ./run_tests
+done
+mpiexec --bind-to core --map-by core -np 16 ./solver 800 1200 --dump sol_800x1200.bin

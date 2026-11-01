@@ -1,19 +1,17 @@
 #BSUB -J mpi
-#BSUB -W 00:10
-#BSUB -n 4
+#BSUB -W 00:15
+#BSUB -n 32
+#BSUB -x
 #BSUB -R "span[hosts=1]"
 #BSUB -o mpi.%J.out
 #BSUB -e mpi.%J.err
 export LC_ALL=C
 source /polusfs/setenv/setup.SMPI
-for p in 1 2 4; do
-    mpiexec -np $p ./solver 80 80
-done
-for rep in 1 2; do
-    ../01_serial/solver 400 600
-    for b in solver solver_xl; do
-        for p in 1 2 4; do
-            mpiexec -np $p ./$b 400 600
-        done
-    done
+echo "LSB_HOSTS=$LSB_HOSTS" | tr -s ' ' | cut -c1-200
+../01_serial/solver 400 600
+for p in 2 4 8 16 32; do
+    echo "== P=$p default" | tee /dev/stderr
+    mpiexec --report-bindings -np $p ./solver 400 600
+    echo "== P=$p bind-to core" | tee /dev/stderr
+    mpiexec --report-bindings --bind-to core --map-by core -np $p ./solver 400 600
 done

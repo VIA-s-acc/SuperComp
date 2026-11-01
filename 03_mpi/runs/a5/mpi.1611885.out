@@ -1,0 +1,145 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1611885: <mpi> in cluster <MSUCluster> Exited
+
+Job <mpi> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:58:19 2026
+Job was executed on host(s) <16*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:58:20 2026
+                            <16*polus-c2-ib.bmc.hpc.cs.msu.ru>
+Started at Sun Nov  1 17:58:20 2026
+Terminated at Sun Nov  1 17:58:28 2026
+
+Exited with exit code 213.
+
+The output (if any) follows:
+
+LSB_MCPU_HOSTS=polus-c4-ib.bmc.hpc.cs.msu.ru 16 polus-c2-ib.bmc.hpc.cs.msu.ru 16 
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=2.327013 w00=0.243036155155
+== P=2 default
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=2 bind-to core
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=4 default
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=4 bind-to core
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=8 default
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=8 bind-to core
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=16 default
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=16 bind-to core
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=32 default
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------
+== P=32 bind-to core
+--------------------------------------------------------------------------
+Open MPI tried to fork a new process via the "execve" system call but
+failed.  Open MPI checks many things before attempting to launch a
+child process, but nothing is perfect. This error may be indicative
+of another problem on the target host, or even something as silly as
+having specified a directory for your application. Your job will now
+abort.
+
+  Local host:        polus-c4-ib
+  Application name:  ./solver
+  Error:             Exec format error
+--------------------------------------------------------------------------

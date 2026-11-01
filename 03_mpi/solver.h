@@ -91,6 +91,11 @@ struct IterLog {
 
 // Метод сопряжённых градиентов (раздел 5) на блоке процесса. Скалярные произведения — сумма
 // по своим узлам и MPI_Allreduce. Возвращает число итераций.
+//
+// Суммы копятся в отдельных локальных переменных, и только после цикла кладутся в буфер
+// для MPI_Allreduce. Если копить прямо в буфере, адрес которого уходит в MPI, компилятор
+// считает, что запись в Ap[k] или r[k] может его изменить, и на каждом узле читает и
+// пишет суммы в память. Это замедляло итерацию в 1.8 раза (попытка 3).
 inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log = 0)
 {
     const int ni = g.ni, nj = g.nj, s = g.s;
@@ -98,42 +103,46 @@ inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log
     double *D = g.D, *w = g.w, *r = g.r, *p = g.p, *Ap = g.Ap;
 
     // Старт CG: w0 = 0 внутри, r0 = B - A*w0, z0 = r0 / D, p1 = z0.
-    double zr = 0;
+    double zr0 = 0;
     for (int li = 1; li <= ni; li++)
         for (int lj = 1; lj <= nj; lj++) {
             int k = li * s + lj;
             double aw = D[k] * w[k] - ih1 * (w[k - s] + w[k + s]) - ih2 * (w[k - 1] + w[k + 1]);
             r[k] -= aw;
             p[k] = r[k] / D[k];
-            zr += p[k] * r[k];
+            zr0 += p[k] * r[k];
         }
+    double zr = zr0;
     MPI_Allreduce(MPI_IN_PLACE, &zr, 1, MPI_DOUBLE, MPI_SUM, halo.cart);
 
     const int max_iter = (g.M - 1) * (g.N - 1);
     for (int it = 1; it <= max_iter; it++) {
         // Перед A*p нужны значения p у соседних процессов.
         halo.exchange(p);
-        double sums[2] = {0, 0};
+        double pAp = 0, pp = 0;
         for (int li = 1; li <= ni; li++)
             for (int lj = 1; lj <= nj; lj++) {
                 int k = li * s + lj;
                 Ap[k] = D[k] * p[k] - ih1 * (p[k - s] + p[k + s]) - ih2 * (p[k - 1] + p[k + 1]);
-                sums[0] += Ap[k] * p[k];
-                sums[1] += p[k] * p[k];
+                pAp += Ap[k] * p[k];
+                pp += p[k] * p[k];
             }
+        double sums[2] = {pAp, pp};
         MPI_Allreduce(MPI_IN_PLACE, sums, 2, MPI_DOUBLE, MPI_SUM, halo.cart);
-        double alpha = zr / sums[0], pp = sums[1];
+        double alpha = zr / sums[0];
+        pp = sums[1];
 
         // w += alpha*p (15), r -= alpha*Ap, новое (z, r) и (r, r).
-        double next[2] = {0, 0};
+        double zr_new = 0, rr = 0;
         for (int li = 1; li <= ni; li++)
             for (int lj = 1; lj <= nj; lj++) {
                 int k = li * s + lj;
                 w[k] += alpha * p[k];
                 r[k] -= alpha * Ap[k];
-                next[0] += r[k] * r[k] / D[k];
-                next[1] += r[k] * r[k];
+                zr_new += r[k] * r[k] / D[k];
+                rr += r[k] * r[k];
             }
+        double next[2] = {zr_new, rr};
         MPI_Allreduce(MPI_IN_PLACE, next, 2, MPI_DOUBLE, MPI_SUM, halo.cart);
 
         // Остановка (16): ||w(k+1) - w(k)|| = |alpha| * ||p||.

@@ -1,0 +1,71 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1611882: <mpi> in cluster <MSUCluster> Done
+
+Job <mpi> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:30:09 2026
+Job was executed on host(s) <4*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:30:10 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/03_mpi> was used as the working directory.
+Started at Sun Nov  1 17:30:10 2026
+Terminated at Sun Nov  1 17:30:51 2026
+Results reported at Sun Nov  1 17:30:51 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J mpi
+#BSUB -W 00:10
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -o mpi.%J.out
+#BSUB -e mpi.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+for rep in 1 2; do
+    ../01_serial/solver 400 600
+    for b in solver solver_xlopt solver_gcc; do
+        for p in 1 4; do
+            mpiexec -np $p ./$b 400 600
+        done
+    done
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   60.53 sec.
+    Max Memory :                                 238 MB
+    Average Memory :                             81.75 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              8
+    Max Threads :                                21
+    Run time :                                   44 sec.
+    Turnaround time :                            42 sec.
+
+The output (if any) follows:
+
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=2.332920 w00=0.243036155155
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.273722 w00=0.243036157588 decomp=1x1 cc=xl bin=./solver
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.107344 w00=0.243036157588 decomp=2x2 cc=xl bin=./solver
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.272874 w00=0.243036157588 decomp=1x1 cc=xl bin=./solver_xlopt
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.107573 w00=0.243036157588 decomp=2x2 cc=xl bin=./solver_xlopt
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.282812 w00=0.243036155155 decomp=1x1 cc=gcc bin=./solver_gcc
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.093586 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver_gcc
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=2.327929 w00=0.243036155155
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.276590 w00=0.243036157588 decomp=1x1 cc=xl bin=./solver
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.107440 w00=0.243036157588 decomp=2x2 cc=xl bin=./solver
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.275990 w00=0.243036157588 decomp=1x1 cc=xl bin=./solver_xlopt
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.084565 w00=0.243036157588 decomp=2x2 cc=xl bin=./solver_xlopt
+RESULT impl=mpi attempt=3 M=400 N=600 P=1 T=1 iters=962 time=4.279261 w00=0.243036155155 decomp=1x1 cc=gcc bin=./solver_gcc
+RESULT impl=mpi attempt=3 M=400 N=600 P=4 T=1 iters=962 time=1.099985 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver_gcc
+
+
+PS:
+
+Read file <mpi.1611882.err> for stderr output of this job.
+

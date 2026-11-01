@@ -7,7 +7,7 @@
 #include "decomp.h"
 #include "solver.h"
 
-const int ATTEMPT = 3;
+const int ATTEMPT = 4;
 
 // Какой компилятор стоит под mpicxx: на Polus это IBM XL, если не подменить через OMPI_CXX.
 // Clang-версия XL тоже определяет __GNUC__, поэтому XL проверяется первым.

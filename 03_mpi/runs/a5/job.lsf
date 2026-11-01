@@ -2,12 +2,12 @@
 #BSUB -W 00:15
 #BSUB -n 32
 #BSUB -x
-#BSUB -R "span[hosts=1]"
+#BSUB -R "span[ptile=16]"
 #BSUB -o mpi.%J.out
 #BSUB -e mpi.%J.err
 export LC_ALL=C
 source /polusfs/setenv/setup.SMPI
-echo "LSB_HOSTS=$LSB_HOSTS" | tr -s ' ' | cut -c1-200
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
 ../01_serial/solver 400 600
 for p in 2 4 8 16 32; do
     echo "== P=$p default" | tee /dev/stderr

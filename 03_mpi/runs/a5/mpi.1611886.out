@@ -1,0 +1,81 @@
+Sender: LSF System <lsfadmin@polus-c3-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1611886: <mpi> in cluster <MSUCluster> Done
+
+Job <mpi> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 18:00:17 2026
+Job was executed on host(s) <16*polus-c3-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 18:00:17 2026
+                            <16*polus-c4-ib.bmc.hpc.cs.msu.ru>
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/03_mpi> was used as the working directory.
+Started at Sun Nov  1 18:00:17 2026
+Terminated at Sun Nov  1 18:00:40 2026
+Results reported at Sun Nov  1 18:00:40 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J mpi
+#BSUB -W 00:15
+#BSUB -n 32
+#BSUB -x
+#BSUB -R "span[ptile=16]"
+#BSUB -o mpi.%J.out
+#BSUB -e mpi.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
+../01_serial/solver 400 600
+for p in 2 4 8 16 32; do
+    echo "== P=$p default" | tee /dev/stderr
+    mpiexec --report-bindings -np $p ./solver 400 600
+    echo "== P=$p bind-to core" | tee /dev/stderr
+    mpiexec --report-bindings --bind-to core --map-by core -np $p ./solver 400 600
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   81.53 sec.
+    Max Memory :                                 238 MB
+    Average Memory :                             58.60 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              8
+    Max Threads :                                21
+    Run time :                                   24 sec.
+    Turnaround time :                            23 sec.
+
+The output (if any) follows:
+
+LSB_MCPU_HOSTS=polus-c3-ib.bmc.hpc.cs.msu.ru 16 polus-c4-ib.bmc.hpc.cs.msu.ru 16 
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=4.539755 w00=0.243036155155
+== P=2 default
+RESULT impl=mpi attempt=5 M=400 N=600 P=2 T=1 iters=962 time=2.157675 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+== P=2 bind-to core
+RESULT impl=mpi attempt=5 M=400 N=600 P=2 T=1 iters=962 time=2.161153 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+== P=4 default
+RESULT impl=mpi attempt=5 M=400 N=600 P=4 T=1 iters=962 time=1.122303 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver
+== P=4 bind-to core
+RESULT impl=mpi attempt=5 M=400 N=600 P=4 T=1 iters=962 time=1.089771 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver
+== P=8 default
+RESULT impl=mpi attempt=5 M=400 N=600 P=8 T=1 iters=962 time=0.683686 w00=0.243036155155 decomp=2x4 cc=gcc bin=./solver
+== P=8 bind-to core
+RESULT impl=mpi attempt=5 M=400 N=600 P=8 T=1 iters=962 time=0.565330 w00=0.243036155155 decomp=2x4 cc=gcc bin=./solver
+== P=16 default
+RESULT impl=mpi attempt=5 M=400 N=600 P=16 T=1 iters=962 time=0.440810 w00=0.243036155155 decomp=4x4 cc=gcc bin=./solver
+== P=16 bind-to core
+RESULT impl=mpi attempt=5 M=400 N=600 P=16 T=1 iters=962 time=0.295704 w00=0.243036155155 decomp=4x4 cc=gcc bin=./solver
+== P=32 default
+RESULT impl=mpi attempt=5 M=400 N=600 P=32 T=1 iters=962 time=0.408887 w00=0.243036155155 decomp=4x8 cc=gcc bin=./solver
+== P=32 bind-to core
+RESULT impl=mpi attempt=5 M=400 N=600 P=32 T=1 iters=962 time=0.158830 w00=0.243036155155 decomp=4x8 cc=gcc bin=./solver
+
+
+PS:
+
+Read file <mpi.1611886.err> for stderr output of this job.
+

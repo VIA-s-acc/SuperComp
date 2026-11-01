@@ -1,0 +1,61 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1611881: <mpi> in cluster <MSUCluster> Done
+
+Job <mpi> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:21:44 2026
+Job was executed on host(s) <4*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 17:21:44 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/03_mpi> was used as the working directory.
+Started at Sun Nov  1 17:21:44 2026
+Terminated at Sun Nov  1 17:21:54 2026
+Results reported at Sun Nov  1 17:21:54 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J mpi
+#BSUB -W 00:10
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -o mpi.%J.out
+#BSUB -e mpi.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+for p in 1 2 4; do
+    mpiexec -np $p ./solver 80 80
+done
+for p in 1 2 4; do
+    mpiexec -np $p ./solver 400 600
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   14.90 sec.
+    Max Memory :                                 132 MB
+    Average Memory :                             99.25 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                15
+    Run time :                                   14 sec.
+    Turnaround time :                            10 sec.
+
+The output (if any) follows:
+
+RESULT impl=mpi attempt=2 M=80 N=80 P=1 T=1 iters=167 time=0.019688 w00=0.241097385424 decomp=1x1
+RESULT impl=mpi attempt=2 M=80 N=80 P=2 T=1 iters=167 time=0.010952 w00=0.241097385424 decomp=1x2
+RESULT impl=mpi attempt=2 M=80 N=80 P=4 T=1 iters=167 time=0.007153 w00=0.241097385424 decomp=2x2
+RESULT impl=mpi attempt=2 M=400 N=600 P=1 T=1 iters=962 time=4.275997 w00=0.243036157588 decomp=1x1
+RESULT impl=mpi attempt=2 M=400 N=600 P=2 T=1 iters=962 time=2.152312 w00=0.243036157588 decomp=1x2
+RESULT impl=mpi attempt=2 M=400 N=600 P=4 T=1 iters=962 time=1.099133 w00=0.243036157588 decomp=2x2
+
+
+PS:
+
+Read file <mpi.1611881.err> for stderr output of this job.
+

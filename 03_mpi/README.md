@@ -42,7 +42,7 @@
 | [a4](runs/a4/README.md) | суммы в локальных переменных, сборка GCC | 1 процесс — как serial, ×4 на 4 процессах |
 | [a5](runs/a5/README.md) | два узла, привязка процесса к ядру | ×15.4 на 16 процессах, ×28.6 на 32 |
 
-Прогоны таблицы 2: [`runs/table2`](runs/table2/README.md) (polus-c4 + c3) и
+Тесты на Polus (1–16 процессов, все 9 проходят): `runs/tests`. Прогоны таблицы 2: [`runs/table2`](runs/table2/README.md) (polus-c4 + c3) и
 [`runs/table2_c2c3`](runs/table2_c2c3/README.md) (проверка на c3 + c2).
 
 ## Сборка и запуск

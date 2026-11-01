@@ -1,0 +1,132 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1611893: <mpitest> in cluster <MSUCluster> Done
+
+Job <mpitest> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 18:44:21 2026
+Job was executed on host(s) <16*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Sun Nov  1 18:44:21 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/03_mpi> was used as the working directory.
+Started at Sun Nov  1 18:44:21 2026
+Terminated at Sun Nov  1 18:44:26 2026
+Results reported at Sun Nov  1 18:44:26 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J mpitest
+#BSUB -W 00:10
+#BSUB -n 16
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -o test.%J.out
+#BSUB -e test.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+for p in 1 2 3 4 6 8 16; do
+    mpiexec --bind-to core --map-by core -np $p ./run_tests
+done
+mpiexec --bind-to core --map-by core -np 16 ./solver 800 1200 --dump sol_800x1200.bin
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   24.35 sec.
+    Max Memory :                                 7 MB
+    Average Memory :                             5.00 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              4
+    Max Threads :                                5
+    Run time :                                   9 sec.
+    Turnaround time :                            5 sec.
+
+The output (if any) follows:
+
+== 1 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             1x1 blocks, 0 halo nodes, 0 wrong
+PASS  processes: 80x80 on 1 processes = 1 process                  1x1, iters 167 / 167, max diff 0.0e+00
+PASS  processes: 41x67 on 1 processes = 1 process                  1x1, iters 118 / 118, max diff 0.0e+00
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 2 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             1x2 blocks, 80 halo nodes, 0 wrong
+PASS  processes: 80x80 on 2 processes = 1 process                  1x2, iters 167 / 167, max diff 2.2e-15
+PASS  processes: 41x67 on 2 processes = 1 process                  1x2, iters 118 / 118, max diff 1.6e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 3 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             1x3 blocks, 160 halo nodes, 0 wrong
+PASS  processes: 80x80 on 3 processes = 1 process                  1x3, iters 167 / 167, max diff 2.0e-15
+PASS  processes: 41x67 on 3 processes = 1 process                  1x3, iters 118 / 118, max diff 1.2e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 4 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             2x2 blocks, 212 halo nodes, 0 wrong
+PASS  processes: 80x80 on 4 processes = 1 process                  2x2, iters 167 / 167, max diff 1.8e-15
+PASS  processes: 41x67 on 4 processes = 1 process                  2x2, iters 118 / 118, max diff 1.4e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 6 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             2x3 blocks, 292 halo nodes, 0 wrong
+PASS  processes: 80x80 on 6 processes = 1 process                  2x3, iters 167 / 167, max diff 2.0e-15
+PASS  processes: 41x67 on 6 processes = 1 process                  2x3, iters 118 / 118, max diff 1.4e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 8 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             2x4 blocks, 372 halo nodes, 0 wrong
+PASS  processes: 80x80 on 8 processes = 1 process                  2x4, iters 167 / 167, max diff 2.0e-15
+PASS  processes: 41x67 on 8 processes = 1 process                  2x4, iters 118 / 118, max diff 1.3e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+== 16 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             4x4 blocks, 636 halo nodes, 0 wrong
+PASS  processes: 80x80 on 16 processes = 1 process                 4x4, iters 167 / 167, max diff 1.8e-15
+PASS  processes: 41x67 on 16 processes = 1 process                 4x4, iters 118 / 118, max diff 1.7e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+OK: 0 failed
+RESULT impl=mpi attempt=5 M=800 N=1200 P=16 T=1 iters=1824 time=1.139065 w00=0.243249323971 decomp=4x4 cc=gcc bin=./solver
+
+
+PS:
+
+Read file <test.1611893.err> for stderr output of this job.
+

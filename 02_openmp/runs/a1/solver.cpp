@@ -13,7 +13,6 @@ static double v0(double x, double y) { return std::sin(x + y); }
 
 const double CX = 1, CY = 1, R = 1;
 
-// Площадь круга (центр 0) в [0,a]x[0,b], точно через первообразную sqrt(R^2 - x^2).
 static double quadrant_area(double a, double b)
 {
     a = std::min(a, R);
@@ -26,14 +25,12 @@ static double quadrant_area(double a, double b)
     return x0 * b + 0.5 * (fa - fx0);
 }
 
-// То же для a, b любого знака, площадь со знаком.
 static double signed_quadrant_area(double a, double b)
 {
     double sign = (a < 0) == (b < 0) ? 1 : -1;
     return sign * quadrant_area(std::fabs(a), std::fabs(b));
 }
 
-// Площадь прямоугольник ∩ круг: включение-исключение по четырём углам.
 static double disk_area(double x1, double x2, double y1, double y2)
 {
     x1 -= CX; x2 -= CX;
@@ -42,7 +39,6 @@ static double disk_area(double x1, double x2, double y1, double y2)
          - signed_quadrant_area(x2, y1) + signed_quadrant_area(x1, y1);
 }
 
-// S_ij = mes(клетка ∩ D) из раздела 4.
 static double area_D(double x1, double x2, double y1, double y2)
 {
     double full = (x2 - x1) * (y2 - y1);
@@ -79,12 +75,10 @@ int main(int argc, char **argv)
     const size_t n = size_t(M + 1) * s;
     const double ih1 = 1 / (h1 * h1), ih2 = 1 / (h2 * h2), weight = h1 * h2;
 
-    // Все массивы в одном блоке со сдвигом: иначе на POWER8 они попадают в одни наборы кэша.
     const size_t stride = (n + 8191) / 8192 * 8192 + 1664;
     std::vector<double> mem(5 * stride, 0);
     double *D = &mem[0], *w = &mem[stride], *r = &mem[2 * stride], *p = &mem[3 * stride], *Ap = &mem[4 * stride];
 
-    // Граница: w = v0 (13). Внутри: F, Q по (11), D = 2/h1^2 + 2/h2^2 + Q, в r — B = F + Q*v0 из (12).
     #pragma omp parallel for
     for (int i = 0; i <= M; i++)
         for (int j = 0; j <= N; j++) {
@@ -100,8 +94,6 @@ int main(int argc, char **argv)
             r[k] = frac + Q * v0(x, y);
         }
 
-    // Каждый цикл по узлам делится между нитями по строкам i.
-    // Старт CG (раздел 5): r0 = B - A*w0, z0 = r0 / D, p1 = z0.
     double zr = 0;
     #pragma omp parallel for
     for (int i = 1; i < M; i++)
@@ -116,7 +108,6 @@ int main(int argc, char **argv)
     const int max_iter = (M - 1) * (N - 1);
     int it;
     for (it = 1; it <= max_iter; it++) {
-        // Ap = A*p, alpha = (z, r) / (Ap, p).
         double pAp = 0, pp = 0;
         #pragma omp parallel for
         for (int i = 1; i < M; i++)
@@ -128,7 +119,6 @@ int main(int argc, char **argv)
             }
         double alpha = zr / pAp;
 
-        // w += alpha*p (15), r -= alpha*Ap, новое (z, r).
         double zr_new = 0;
         #pragma omp parallel for
         for (int i = 1; i < M; i++)
@@ -139,11 +129,9 @@ int main(int argc, char **argv)
                 zr_new += r[k] * r[k] / D[k];
             }
 
-        // Остановка (16): ||w(k+1) - w(k)|| = |alpha| * ||p||.
         if (std::fabs(alpha) * std::sqrt(weight * pp) < delta)
             break;
 
-        // p = z + beta*p.
         double beta = zr_new / zr;
         zr = zr_new;
         #pragma omp parallel for

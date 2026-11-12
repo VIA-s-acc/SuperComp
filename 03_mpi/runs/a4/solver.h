@@ -7,8 +7,6 @@
 #include <vector>
 #include "problem.h"
 
-// Блок процесса: внутренние узлы i0..i0+ni-1, j0..j0+nj-1 и слой фиктивных узлов (гало) шириной 1.
-// Локальный узел (li, lj), li = 0..ni+1, lj = 0..nj+1, соответствует глобальному (i0-1+li, j0-1+lj).
 struct Grid {
     int M, N, i0, ni, j0, nj, s;
     double h1, h2;
@@ -16,7 +14,6 @@ struct Grid {
     std::vector<double> mem;
     double *D, *w, *r, *p, *Ap;
 
-    // Все массивы в одном блоке со сдвигом, как в OpenMP-версии.
     Grid(int M_, int N_, int i0_, int ni_, int j0_, int nj_)
         : M(M_), N(N_), i0(i0_), ni(ni_), j0(j0_), nj(nj_), s(nj_ + 2), h1((B1 - A1) / M_), h2((B2 - A2) / N_),
           n(size_t(ni_ + 2) * (nj_ + 2)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0),
@@ -25,8 +22,6 @@ struct Grid {
 
 typedef void (*Coeffs)(double x, double y, double h1, double h2, double &Q, double &F);
 
-// Узлы на границе квадрата: w = v0 (13). Гало внутри квадрата: нули, их заполняет обмен.
-// Свои внутренние узлы: D = 2/h1^2 + 2/h2^2 + Q, в r — правая часть B = F + Q*v0.
 inline void setup(Grid &g, Coeffs coeffs)
 {
     const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2);
@@ -47,9 +42,6 @@ inline void setup(Grid &g, Coeffs coeffs)
         }
 }
 
-// Соседи по декартовой решётке процессов: по i (left/right) и по j (down/up).
-// Строка блока (li фиксирован) лежит в памяти подряд, столбец (lj фиксирован) — с шагом s,
-// для него тип column: ni чисел через s.
 struct Halo {
     MPI_Comm cart;
     MPI_Datatype column;
@@ -64,9 +56,6 @@ struct Halo {
     }
     ~Halo() { MPI_Type_free(&column); }
 
-    // Строка li = 1 уходит левому соседу, от правого приходит в li = ni+1; и наоборот.
-    // Столбцы lj = 1 и lj = nj так же — соседям снизу и сверху.
-    // Угловые узлы гало не нужны: пятиточечный шаблон их не читает.
     void exchange(double *a) const
     {
         MPI_Sendrecv(a + s + 1, nj, MPI_DOUBLE, left, 0,
@@ -89,20 +78,12 @@ struct IterLog {
     double dw, res;
 };
 
-// Метод сопряжённых градиентов (раздел 5) на блоке процесса. Скалярные произведения — сумма
-// по своим узлам и MPI_Allreduce. Возвращает число итераций.
-//
-// Суммы копятся в отдельных локальных переменных, и только после цикла кладутся в буфер
-// для MPI_Allreduce. Если копить прямо в буфере, адрес которого уходит в MPI, компилятор
-// считает, что запись в Ap[k] или r[k] может его изменить, и на каждом узле читает и
-// пишет суммы в память. Это замедляло итерацию в 1.8 раза (попытка 3).
 inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log = 0)
 {
     const int ni = g.ni, nj = g.nj, s = g.s;
     const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2), weight = g.h1 * g.h2;
     double *D = g.D, *w = g.w, *r = g.r, *p = g.p, *Ap = g.Ap;
 
-    // Старт CG: w0 = 0 внутри, r0 = B - A*w0, z0 = r0 / D, p1 = z0.
     double zr0 = 0;
     for (int li = 1; li <= ni; li++)
         for (int lj = 1; lj <= nj; lj++) {
@@ -117,7 +98,6 @@ inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log
 
     const int max_iter = (g.M - 1) * (g.N - 1);
     for (int it = 1; it <= max_iter; it++) {
-        // Перед A*p нужны значения p у соседних процессов.
         halo.exchange(p);
         double pAp = 0, pp = 0;
         for (int li = 1; li <= ni; li++)
@@ -132,7 +112,6 @@ inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log
         double alpha = zr / sums[0];
         pp = sums[1];
 
-        // w += alpha*p (15), r -= alpha*Ap, новое (z, r) и (r, r).
         double zr_new = 0, rr = 0;
         for (int li = 1; li <= ni; li++)
             for (int lj = 1; lj <= nj; lj++) {
@@ -145,7 +124,6 @@ inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log
         double next[2] = {zr_new, rr};
         MPI_Allreduce(MPI_IN_PLACE, next, 2, MPI_DOUBLE, MPI_SUM, halo.cart);
 
-        // Остановка (16): ||w(k+1) - w(k)|| = |alpha| * ||p||.
         double dw = std::fabs(alpha) * std::sqrt(weight * pp);
         if (log) {
             IterLog e = {it, dw, std::sqrt(weight * next[1])};

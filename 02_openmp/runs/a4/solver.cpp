@@ -14,7 +14,6 @@ static double wtime()
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// Формат дампа: int32 M, int32 N, затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
 static bool write_dump(const char *path, const Grid &g)
 {
     FILE *out = std::fopen(path, "wb");
@@ -65,7 +64,6 @@ int main(int argc, char **argv)
     Grid g(M, N);
     setup(g, exact ? exact_coeffs : fictitious_coeffs);
 
-    // Эталон для ошибки по итерациям: решение из файла или, для тестовой задачи (--exact), u = sin(x+y).
     std::vector<double> ref;
     if (ref_path && !read_dump(ref_path, g, ref)) {
         std::fprintf(stderr, "cannot read reference %s for grid %dx%d\n", ref_path, M, N);

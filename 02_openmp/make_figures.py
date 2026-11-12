@@ -6,7 +6,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
 from make_table import GRID, INK, MUTED, parse
 
@@ -177,12 +177,110 @@ def binding():
     fig.savefig(OUT / "binding.png")
 
 
+ZONES = [("in", "внутри D", "#2a78d6"), ("cut", "клетки на дуге γ", "#eb6834"), ("fict", "фиктивная область", "#1baf7a")]
+
+
+def history_table(name):
+    path = OUT / "history" / f"real_{name}.txt"
+    head = path.read_text().splitlines()[0].split()
+    data = np.loadtxt(path, skiprows=1)
+    return {key: data[:, i] for i, key in enumerate(head)}
+
+
+def snapshot_iters(name):
+    folder = HERE / "dumps" / f"snap_{name}"
+    return sorted(int(f.stem.split("_")[1]) for f in folder.glob("dw_*.bin")), folder
+
+
+def raw(path):
+    data = Path(path).read_bytes()
+    M, N = np.frombuffer(data[:8], dtype=np.int32)
+    return np.frombuffer(data[8:]).reshape(M + 1, N + 1)
+
+
+def arc(ax):
+    t = np.linspace(np.pi, 1.5 * np.pi, 200)
+    ax.plot(1 + np.cos(t), 1 + np.sin(t), color=INK, linewidth=1.0)
+    ax.set_aspect("equal")
+    ax.set_xlim(-1, 1)
+    ax.set_ylim(-1, 1)
+    ax.set_xticks([-1, 0, 1])
+    ax.set_yticks([-1, 0, 1])
+
+
+def convergence_maps(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    X, Y = np.meshgrid(np.linspace(-1, 1, M + 1), np.linspace(-1, 1, N + 1), indexing="ij")
+    fig, axes = plt.subplots(2, len(picks), figsize=(3.2 * len(picks) + 1, 7.2), dpi=150,
+                             gridspec_kw={"hspace": 0.38})
+    rows = [("dw", "|w(k) − w(k−1)|"), ("err", "|w(k) − w*|")]
+    for r, (kind, label) in enumerate(rows):
+        for c, k in enumerate(picks):
+            ax = axes[r, c]
+            if kind == "dw":
+                f = np.abs(raw(folder / f"dw_{k}.bin"))
+            else:
+                f = np.abs(raw(folder / f"w_{k}.bin") - ref)
+            top = f.max()
+            img = ax.pcolormesh(X, Y, np.maximum(f / top, 1e-6), cmap="magma_r", norm=LogNorm(1e-4, 1),
+                                shading="nearest", rasterized=True)
+            arc(ax)
+            style(ax, "x" if r == 1 else "", "y" if c == 0 else "", f"k = {k}: {label}\nмаксимум {top:.1e}")
+            ax.title.set_fontsize(9.5)
+        bar = fig.colorbar(img, ax=list(axes[r]), fraction=0.02, pad=0.02)
+        bar.outline.set_visible(False)
+        bar.ax.tick_params(colors=MUTED, length=0)
+        bar.set_label("доля от максимума на снимке", color=MUTED)
+    fig.savefig(OUT / "convergence_maps.png", bbox_inches="tight")
+
+
+def zone_shares(name="800x1200"):
+    h = history_table(name)
+    k = h["k"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.2), dpi=150)
+    total = h["dw"] ** 2
+    for key, label, color in ZONES:
+        left.plot(k, h[f"dw_{key}"] ** 2 / total, color=color, linewidth=1.8, label=label)
+        right.plot(k, h[f"err_{key}"], color=color, linewidth=1.8, label=label)
+    left.set_yscale("log")
+    left.set_ylim(1e-12, 2)
+    left.grid(True, color=GRID, linewidth=0.8)
+    style(left, "Номер итерации k", "доля ‖w(k) − w(k−1)‖²",
+          f"Вклад зон в критерий остановки, {name.replace('x', '×')}")
+    left.legend(frameon=False, loc="center right", labelcolor=INK)
+    right.set_yscale("log")
+    right.grid(True, color=GRID, linewidth=0.8)
+    style(right, "Номер итерации k", "max |w(k) − w*| в зоне", "Ошибка по зонам (норма C)")
+    right.legend(frameon=False, loc="lower left", labelcolor=INK)
+    fig.tight_layout()
+    fig.savefig(OUT / "zone_shares.png")
+
+
+def zone_rows():
+    rows = []
+    for name in ["80x80", "400x600", "800x1200"]:
+        h = history_table(name)
+        last = {key: v[-1] for key, v in h.items()}
+        share = [last[f"dw_{z}"] ** 2 / last["dw"] ** 2 for z, _, _ in ZONES]
+        M, N = name.split("x")
+        rows.append(f"${M}\\times{N}$ & {int(last['k'])} & {last['dw']:.2e} & "
+                    + f"{100 * share[0]:.4f} & " + " & ".join(f"{100 * v:.1e}" for v in share[1:]) + " & "
+                    + " & ".join(f"{last[f'err_{z}']:.1e}" for z, _, _ in ZONES) + r" \\")
+    (OUT / "zone_rows.tex").write_text("\n".join(rows) + "\n")
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     binding()
     convergence()
     iterations()
     errors()
+    zone_shares()
+    zone_rows()
+    convergence_maps()
     dumps = sys.argv[1:]
     if dumps:
         solution(dumps[-1])

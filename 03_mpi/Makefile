@@ -1,6 +1,4 @@
 ifdef POLUS
-# mpicxx на Polus по умолчанию вызывает IBM XL; OMPI_CXX подменяет его на GCC,
-# которым собраны serial и OpenMP.
 MPICXX = OMPI_CXX=g++ mpicxx
 XLCXX = mpicxx
 MPIEXEC = mpiexec

@@ -11,20 +11,21 @@ struct Grid {
     double h1, h2;
     size_t n, stride;
     std::vector<double> mem;
+    std::vector<unsigned char> zone;
     double *D, *w, *r, *p, *Ap;
 
-    // Все массивы в одном блоке со сдвигом: иначе на POWER8 они попадают в одни наборы кэша.
     Grid(int M_, int N_)
         : M(M_), N(N_), s(N_ + 1), h1((B1 - A1) / M_), h2((B2 - A2) / N_),
-          n(size_t(M_ + 1) * (N_ + 1)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0),
+          n(size_t(M_ + 1) * (N_ + 1)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0), zone(n, 0),
           D(&mem[0]), w(&mem[stride]), r(&mem[2 * stride]), p(&mem[3 * stride]), Ap(&mem[4 * stride]) {}
 
     double at(int i, int j) const { return w[i * s + j]; }
 };
 
+enum { ZONE_INSIDE = 0, ZONE_CUT = 1, ZONE_FICTITIOUS = 2, ZONES = 3 };
+
 typedef void (*Coeffs)(double x, double y, double h1, double h2, double &Q, double &F);
 
-// Граница: w = v0 (13). Внутри: D = 2/h1^2 + 2/h2^2 + Q, в r — правая часть B = F + Q*v0 из (12).
 inline void setup(Grid &g, Coeffs coeffs)
 {
     const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2);
@@ -42,26 +43,25 @@ inline void setup(Grid &g, Coeffs coeffs)
             coeffs(x, y, g.h1, g.h2, Q, F);
             g.D[k] = 2 * ih1 + 2 * ih2 + Q;
             g.r[k] = F + Q * v0(x, y);
+            g.zone[k] = Q == 0 || F > 1 - 1e-9 ? ZONE_INSIDE : F < 1e-9 ? ZONE_FICTITIOUS : ZONE_CUT;
         }
 }
 
-// Одна строка истории: номер итерации, ||w(k) - w(k-1)||_E, ||r(k)||_E и, если задано эталонное
-// решение, ошибка ||w(k) - w*|| в нормах C и E.
 struct IterLog {
     int k;
     double dw, res, err_c, err_e;
+    double dw_zone[ZONES], err_zone[ZONES];
 };
 
-// Метод сопряжённых градиентов (раздел 5). Возвращает число итераций.
-inline int cg(Grid &g, double delta, std::vector<IterLog> *log = 0, const double *ref = 0)
+typedef void (*IterHook)(const Grid &g, int it, double alpha, bool last, void *ctx);
+
+inline int cg(Grid &g, double delta, std::vector<IterLog> *log = 0, const double *ref = 0,
+              IterHook hook = 0, void *ctx = 0)
 {
     const int M = g.M, N = g.N, s = g.s;
     const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2), weight = g.h1 * g.h2;
     double *D = g.D, *w = g.w, *r = g.r, *p = g.p, *Ap = g.Ap;
 
-    // Каждый цикл по узлам делится между нитями по строкам i.
-    // Скалярные произведения — через reduction: у каждой нити своя частичная сумма.
-    // Старт CG: r0 = B - A*w0, z0 = r0 / D, p1 = z0.
     double zr = 0;
     #pragma omp parallel for reduction(+:zr)
     for (int i = 1; i < M; i++)
@@ -76,7 +76,6 @@ inline int cg(Grid &g, double delta, std::vector<IterLog> *log = 0, const double
     const int max_iter = (M - 1) * (N - 1);
     int it;
     for (it = 1; it <= max_iter; it++) {
-        // Ap = A*p, alpha = (z, r) / (Ap, p).
         double pAp = 0, pp = 0;
         #pragma omp parallel for reduction(+:pAp, pp)
         for (int i = 1; i < M; i++)
@@ -88,7 +87,6 @@ inline int cg(Grid &g, double delta, std::vector<IterLog> *log = 0, const double
             }
         double alpha = zr / pAp;
 
-        // w += alpha*p (15), r -= alpha*Ap, новое (z, r) и (r, r).
         double zr_new = 0, rr = 0;
         #pragma omp parallel for reduction(+:zr_new, rr)
         for (int i = 1; i < M; i++)
@@ -100,28 +98,34 @@ inline int cg(Grid &g, double delta, std::vector<IterLog> *log = 0, const double
                 rr += r[k] * r[k];
             }
 
-        // Остановка (16): ||w(k+1) - w(k)|| = |alpha| * ||p||.
         double dw = std::fabs(alpha) * std::sqrt(weight * pp);
         if (log) {
-            IterLog e = {it, dw, std::sqrt(weight * rr), 0, 0};
-            if (ref) {
-                double emax = 0, e2 = 0;
-                #pragma omp parallel for reduction(max:emax) reduction(+:e2)
-                for (int i = 1; i < M; i++)
-                    for (int j = 1; j < N; j++) {
-                        double d = std::fabs(w[i * s + j] - ref[i * s + j]);
-                        emax = std::max(emax, d);
+            IterLog e = {it, dw, std::sqrt(weight * rr), 0, 0, {0, 0, 0}, {0, 0, 0}};
+            const unsigned char *zone = &g.zone[0];
+            double d2[ZONES] = {0, 0, 0}, emax[ZONES] = {0, 0, 0}, e2 = 0;
+            for (int i = 1; i < M; i++)
+                for (int j = 1; j < N; j++) {
+                    int k = i * s + j;
+                    d2[zone[k]] += alpha * alpha * p[k] * p[k];
+                    if (ref) {
+                        double d = std::fabs(w[k] - ref[k]);
+                        emax[zone[k]] = std::max(emax[zone[k]], d);
                         e2 += d * d;
                     }
-                e.err_c = emax;
-                e.err_e = std::sqrt(weight * e2);
+                }
+            for (int z = 0; z < ZONES; z++) {
+                e.dw_zone[z] = std::sqrt(weight * d2[z]);
+                e.err_zone[z] = emax[z];
+                e.err_c = std::max(e.err_c, emax[z]);
             }
+            e.err_e = std::sqrt(weight * e2);
             log->push_back(e);
         }
+        if (hook)
+            hook(g, it, alpha, dw < delta || it == max_iter, ctx);
         if (dw < delta)
             return it;
 
-        // p = z + beta*p.
         double beta = zr_new / zr;
         zr = zr_new;
         #pragma omp parallel for

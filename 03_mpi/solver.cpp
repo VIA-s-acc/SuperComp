@@ -9,8 +9,6 @@
 
 const int ATTEMPT = 5;
 
-// Какой компилятор стоит под mpicxx: на Polus это IBM XL, если не подменить через OMPI_CXX.
-// Clang-версия XL тоже определяет __GNUC__, поэтому XL проверяется первым.
 #if defined(__ibmxl__) || defined(__xlC__)
 const char *const COMPILER = "xl";
 #elif defined(__clang__)
@@ -21,7 +19,6 @@ const char *const COMPILER = "gcc";
 const char *const COMPILER = "other";
 #endif
 
-// Пишет дамп решения: int32 M, int32 N, затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
 static bool gather_dump(const char *path, const Grid &g, MPI_Comm cart, int rank)
 {
     std::vector<double> w = gather(g, cart);

@@ -9,8 +9,6 @@
 
 const int ATTEMPT = 1;
 
-// Собирает решение со всех процессов на процесс 0 и пишет дамп: int32 M, int32 N,
-// затем (M+1)(N+1) double, узел (i,j) под индексом i*(N+1)+j.
 static bool gather_dump(const char *path, const Grid &g, MPI_Comm cart, int rank, int size)
 {
     std::vector<double> block(size_t(g.ni) * g.nj);

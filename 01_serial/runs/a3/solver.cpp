@@ -12,7 +12,6 @@ static double v0(double x, double y) { return std::sin(x + y); }
 
 const double CX = 1, CY = 1, R = 1;
 
-// Площадь круга (центр 0) в [0,a]x[0,b], точно через первообразную sqrt(R^2 - x^2).
 static double quadrant_area(double a, double b)
 {
     a = std::min(a, R);
@@ -25,14 +24,12 @@ static double quadrant_area(double a, double b)
     return x0 * b + 0.5 * (fa - fx0);
 }
 
-// То же для a, b любого знака, площадь со знаком.
 static double signed_quadrant_area(double a, double b)
 {
     double sign = (a < 0) == (b < 0) ? 1 : -1;
     return sign * quadrant_area(std::fabs(a), std::fabs(b));
 }
 
-// Площадь прямоугольник ∩ круг: включение-исключение по четырём углам.
 static double disk_area(double x1, double x2, double y1, double y2)
 {
     x1 -= CX; x2 -= CX;
@@ -41,7 +38,6 @@ static double disk_area(double x1, double x2, double y1, double y2)
          - signed_quadrant_area(x2, y1) + signed_quadrant_area(x1, y1);
 }
 
-// S_ij = mes(клетка ∩ D) из раздела 4.
 static double area_D(double x1, double x2, double y1, double y2)
 {
     double full = (x2 - x1) * (y2 - y1);
@@ -78,7 +74,6 @@ int main(int argc, char **argv)
     const size_t n = size_t(M + 1) * s;
     std::vector<double> Q(n, 0), w(n, 0), r(n, 0), p(n, 0), Ap(n, 0);
 
-    // Граница: w = v0 (13). Внутри: F, Q по (11), в r — правая часть B = F + Q*v0 из (12).
     for (int i = 0; i <= M; i++)
         for (int j = 0; j <= N; j++) {
             double x = A1 + i * h1, y = A2 + j * h2;
@@ -94,7 +89,6 @@ int main(int argc, char **argv)
 
     const double ih1 = 1 / (h1 * h1), ih2 = 1 / (h2 * h2), weight = h1 * h2;
 
-    // Старт CG (раздел 5): r0 = B - A*w0, z0 = r0 / D, p1 = z0.
     double zr = 0;
     for (int i = 1; i < M; i++)
         for (int j = 1; j < N; j++) {
@@ -109,7 +103,6 @@ int main(int argc, char **argv)
     const int max_iter = (M - 1) * (N - 1);
     int it;
     for (it = 1; it <= max_iter; it++) {
-        // Ap = A*p, alpha = (z, r) / (Ap, p).
         double pAp = 0, pp = 0;
         for (int i = 1; i < M; i++)
             for (int j = 1; j < N; j++) {
@@ -120,7 +113,6 @@ int main(int argc, char **argv)
             }
         double alpha = zr / pAp;
 
-        // w += alpha*p (15), r -= alpha*Ap, новое (z, r).
         double zr_new = 0;
         for (int i = 1; i < M; i++)
             for (int j = 1; j < N; j++) {
@@ -130,11 +122,9 @@ int main(int argc, char **argv)
                 zr_new += r[k] * r[k] / (2 * ih1 + 2 * ih2 + Q[k]);
             }
 
-        // Остановка (16): ||w(k+1) - w(k)|| = |alpha| * ||p||.
         if (std::fabs(alpha) * std::sqrt(weight * pp) < delta)
             break;
 
-        // p = z + beta*p.
         double beta = zr_new / zr;
         zr = zr_new;
         for (int i = 1; i < M; i++)

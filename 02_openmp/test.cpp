@@ -152,6 +152,24 @@ static void test_history()
                   log.size(), log.back().dw, log.front().res, log.back().res);
     check(int(log.size()) == iters && log.back().dw < 1e-6 && log.back().res < 1e-3 * log.front().res,
           "history: one entry per iteration, stops at dw < delta", buf);
+
+    double worst = 0;
+    for (size_t i = 0; i < log.size(); i++) {
+        const IterLog &e = log[i];
+        double sum = e.dw_zone[0] * e.dw_zone[0] + e.dw_zone[1] * e.dw_zone[1] + e.dw_zone[2] * e.dw_zone[2];
+        worst = std::max(worst, std::fabs(std::sqrt(sum) - e.dw) / e.dw);
+    }
+    int inside = 0, cut = 0, fict = 0;
+    for (int i = 1; i < g.M; i++)
+        for (int j = 1; j < g.N; j++) {
+            int z = g.zone[i * g.s + j];
+            inside += z == ZONE_INSIDE;
+            cut += z == ZONE_CUT;
+            fict += z == ZONE_FICTITIOUS;
+        }
+    std::snprintf(buf, sizeof buf, "zones %d / %d / %d nodes, worst relative mismatch %.1e", inside, cut, fict, worst);
+    check(worst < 1e-12 && inside > 0 && cut > 0 && fict > 0 && inside + cut + fict == 79 * 79,
+          "history: zone parts add up to ||w(k+1) - w(k)||", buf);
 }
 
 int main()

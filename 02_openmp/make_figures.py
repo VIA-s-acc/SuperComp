@@ -272,6 +272,86 @@ def zone_rows():
     (OUT / "zone_rows.tex").write_text("\n".join(rows) + "\n")
 
 
+def error_ratio():
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for (name, color, _) in SERIES3:
+        h = history_table(name)
+        k = h["k"]
+        ax.plot(k, h["err_c"] / h["dw"], color=color, linewidth=1.8, label=name.replace("x", "×"))
+        ax.plot(k, h["err_e"] / h["dw"], color=color, linewidth=1.2, linestyle=(0, (3, 2)))
+        ax.annotate(f"{h['err_c'][-1] / h['dw'][-1]:.0f}", (k[-1], h["err_c"][-1] / h["dw"][-1]),
+                    textcoords="offset points", xytext=(6, -3), color=INK, fontsize=9)
+    ax.plot([], [], color=MUTED, linewidth=1.8, label="max|w(k) − w*| / ‖w(k) − w(k−1)‖")
+    ax.plot([], [], color=MUTED, linewidth=1.2, linestyle=(0, (3, 2)), label="‖w(k) − w*‖ / ‖w(k) − w(k−1)‖")
+    ax.set_yscale("log")
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Номер итерации k", "отношение", "Во сколько раз ошибка больше критерия остановки")
+    ax.legend(frameon=False, loc="lower right", labelcolor=INK, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_ratio.png")
+
+
+def distance_to_boundary(M, N):
+    X, Y = np.meshgrid(np.linspace(-1, 1, M + 1), np.linspace(-1, 1, N + 1), indexing="ij")
+    to_arc = np.hypot(X - 1, Y - 1) - 1
+    to_square = np.minimum.reduce([X + 1, 1 - X, Y + 1, 1 - Y])
+    return np.minimum(to_arc, to_square), to_arc > 0
+
+
+def error_by_distance(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    dist, inside = distance_to_boundary(M, N)
+    edges = np.linspace(0, dist[inside].max(), 31)
+    band = np.digitize(dist[inside], edges) - 1
+    mid = (edges[:-1] + edges[1:]) / 2
+    colors = ["#eb6834", "#1baf7a", "#2a78d6", INK]
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for k, color in zip(picks, colors):
+        err = np.abs(raw(folder / f"w_{k}.bin") - ref)[inside]
+        mean = np.array([err[band == b].mean() for b in range(len(mid))])
+        top = np.array([err[band == b].max() for b in range(len(mid))])
+        ax.plot(mid, mean, color=color, linewidth=1.8, label=f"k = {k}")
+        ax.plot(mid, top, color=color, linewidth=1.0, linestyle=(0, (3, 2)))
+    ax.plot([], [], color=MUTED, linewidth=1.8, label="среднее в полосе")
+    ax.plot([], [], color=MUTED, linewidth=1.0, linestyle=(0, (3, 2)), label="максимум в полосе")
+    ax.set_yscale("log")
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Расстояние до границы ∂D", "|w(k) − w*|",
+          f"Ошибка по расстоянию до границы, {name.replace('x', '×')}")
+    ax.legend(frameon=False, loc="lower right", labelcolor=INK, fontsize=8.5, ncol=2)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_by_distance.png")
+
+
+def error_diagonal(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    corner = 1 - 1 / np.sqrt(2)
+    pts = [(i, i * N // M) for i in range(M + 1) if (i * N) % M == 0 and -1 + 2 * i / M <= corner]
+    ii, jj = np.array(pts).T
+    x = -1 + 2 * ii / M
+    t = np.hypot(x + 1, x + 1)
+    colors = ["#eb6834", "#1baf7a", "#2a78d6", INK]
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for k, color in zip(picks, colors):
+        e = (raw(folder / f"w_{k}.bin") - ref)[ii, jj]
+        ax.plot(t, e / np.abs(e).max(), color=color, linewidth=1.8,
+                label=f"k = {k}, максимум на диагонали {np.abs(e).max():.1e}")
+    ax.axhline(0, color=MUTED, linewidth=0.8)
+    ax.set_xlim(0, t[-1])
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Расстояние вдоль диагонали от (−1, −1) до дуги γ", "(w(k) − w*) / max|w(k) − w*|",
+          f"Ошибка вдоль диагонали x = y, {name.replace('x', '×')}")
+    ax.legend(frameon=False, loc="lower left", labelcolor=INK, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_diagonal.png")
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     binding()
@@ -281,6 +361,9 @@ def main():
     zone_shares()
     zone_rows()
     convergence_maps()
+    error_ratio()
+    error_by_distance()
+    error_diagonal()
     dumps = sys.argv[1:]
     if dumps:
         solution(dumps[-1])

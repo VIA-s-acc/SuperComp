@@ -189,10 +189,237 @@ def solution(dump, P):
     fig.savefig(OUT / "solution_mpi.png", bbox_inches="tight")
 
 
+BLOCKS = 16
+
+
+SERIES3 = [("80x80", "#2a78d6", "o"), ("400x600", "#eb6834", "s"), ("800x1200", "#1baf7a", "^")]
+
+
+ZONES = [("in", "внутри D", "#2a78d6"), ("cut", "клетки на дуге γ", "#eb6834"), ("fict", "фиктивная область", "#1baf7a")]
+
+
+def history_table(name):
+    path = OUT / "history" / f"real_{name}.txt"
+    head = path.read_text().splitlines()[0].split()
+    data = np.loadtxt(path, skiprows=1)
+    return {key: data[:, i] for i, key in enumerate(head)}
+
+
+def snapshot_iters(name):
+    folder = HERE / "dumps" / f"snap_{name}"
+    return sorted(int(f.stem.split("_")[1]) for f in folder.glob("dw_*.bin")), folder
+
+
+def raw(path):
+    data = Path(path).read_bytes()
+    M, N = np.frombuffer(data[:8], dtype=np.int32)
+    return np.frombuffer(data[8:]).reshape(M + 1, N + 1)
+
+
+def arc(ax):
+    t = np.linspace(np.pi, 1.5 * np.pi, 200)
+    ax.plot(1 + np.cos(t), 1 + np.sin(t), color=INK, linewidth=1.0)
+    ax.set_aspect("equal")
+    ax.set_xlim(-1, 1)
+    ax.set_ylim(-1, 1)
+    ax.set_xticks([-1, 0, 1])
+    ax.set_yticks([-1, 0, 1])
+
+
+def convergence_maps(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    X, Y = np.meshgrid(np.linspace(-1, 1, M + 1), np.linspace(-1, 1, N + 1), indexing="ij")
+    fig, axes = plt.subplots(2, len(picks), figsize=(3.2 * len(picks) + 1, 7.2), dpi=150,
+                             gridspec_kw={"hspace": 0.38})
+    rows = [("dw", "|w(k) − w(k−1)|"), ("err", "|w(k) − w*|")]
+    for r, (kind, label) in enumerate(rows):
+        for c, k in enumerate(picks):
+            ax = axes[r, c]
+            if kind == "dw":
+                f = np.abs(raw(folder / f"dw_{k}.bin"))
+            else:
+                f = np.abs(raw(folder / f"w_{k}.bin") - ref)
+            top = f.max()
+            img = ax.pcolormesh(X, Y, np.maximum(f / top, 1e-6), cmap="magma_r", norm=LogNorm(1e-4, 1),
+                                shading="nearest", rasterized=True)
+            arc(ax)
+            draw_blocks(ax, M, N, BLOCKS, color="#2a78d6", width=0.8)
+            style(ax, "x" if r == 1 else "", "y" if c == 0 else "", f"k = {k}: {label}\nмаксимум {top:.1e}")
+            ax.title.set_fontsize(9.5)
+        bar = fig.colorbar(img, ax=list(axes[r]), fraction=0.02, pad=0.02)
+        bar.outline.set_visible(False)
+        bar.ax.tick_params(colors=MUTED, length=0)
+        bar.set_label("доля от максимума на снимке", color=MUTED)
+    fig.savefig(OUT / "convergence_maps.png", bbox_inches="tight")
+
+
+def zone_shares(name="800x1200"):
+    h = history_table(name)
+    k = h["k"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.2), dpi=150)
+    total = h["dw"] ** 2
+    for key, label, color in ZONES:
+        left.plot(k, h[f"dw_{key}"] ** 2 / total, color=color, linewidth=1.8, label=label)
+        right.plot(k, h[f"err_{key}"], color=color, linewidth=1.8, label=label)
+    left.set_yscale("log")
+    left.set_ylim(1e-12, 2)
+    left.grid(True, color=GRID, linewidth=0.8)
+    style(left, "Номер итерации k", "доля ‖w(k) − w(k−1)‖²",
+          f"Вклад зон в критерий остановки, {name.replace('x', '×')}")
+    left.legend(frameon=False, loc="center right", labelcolor=INK)
+    right.set_yscale("log")
+    right.grid(True, color=GRID, linewidth=0.8)
+    style(right, "Номер итерации k", "max |w(k) − w*| в зоне", "Ошибка по зонам (норма C)")
+    right.legend(frameon=False, loc="lower left", labelcolor=INK)
+    fig.tight_layout()
+    fig.savefig(OUT / "zone_shares.png")
+
+
+def zone_rows():
+    rows = []
+    for name in ["80x80", "400x600", "800x1200"]:
+        h = history_table(name)
+        last = {key: v[-1] for key, v in h.items()}
+        share = [last[f"dw_{z}"] ** 2 / last["dw"] ** 2 for z, _, _ in ZONES]
+        M, N = name.split("x")
+        rows.append(f"${M}\\times{N}$ & {int(last['k'])} & {last['dw']:.2e} & "
+                    + f"{100 * share[0]:.4f} & " + " & ".join(f"{100 * v:.1e}" for v in share[1:]) + " & "
+                    + " & ".join(f"{last[f'err_{z}']:.1e}" for z, _, _ in ZONES) + r" \\")
+    (OUT / "zone_rows.tex").write_text("\n".join(rows) + "\n")
+
+
+def error_ratio():
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for (name, color, _) in SERIES3:
+        h = history_table(name)
+        k = h["k"]
+        ax.plot(k, h["err_c"] / h["dw"], color=color, linewidth=1.8, label=name.replace("x", "×"))
+        ax.plot(k, h["err_e"] / h["dw"], color=color, linewidth=1.2, linestyle=(0, (3, 2)))
+        ax.annotate(f"{h['err_c'][-1] / h['dw'][-1]:.0f}", (k[-1], h["err_c"][-1] / h["dw"][-1]),
+                    textcoords="offset points", xytext=(6, -3), color=INK, fontsize=9)
+    ax.plot([], [], color=MUTED, linewidth=1.8, label="max|w(k) − w*| / ‖w(k) − w(k−1)‖")
+    ax.plot([], [], color=MUTED, linewidth=1.2, linestyle=(0, (3, 2)), label="‖w(k) − w*‖ / ‖w(k) − w(k−1)‖")
+    ax.set_yscale("log")
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Номер итерации k", "отношение", "Во сколько раз ошибка больше критерия остановки")
+    ax.legend(frameon=False, loc="lower right", labelcolor=INK, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_ratio.png")
+
+
+def distance_to_boundary(M, N):
+    X, Y = np.meshgrid(np.linspace(-1, 1, M + 1), np.linspace(-1, 1, N + 1), indexing="ij")
+    to_arc = np.hypot(X - 1, Y - 1) - 1
+    to_square = np.minimum.reduce([X + 1, 1 - X, Y + 1, 1 - Y])
+    return np.minimum(to_arc, to_square), to_arc > 0
+
+
+def error_by_distance(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    dist, inside = distance_to_boundary(M, N)
+    edges = np.linspace(0, dist[inside].max(), 31)
+    band = np.digitize(dist[inside], edges) - 1
+    mid = (edges[:-1] + edges[1:]) / 2
+    colors = ["#eb6834", "#1baf7a", "#2a78d6", INK]
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for k, color in zip(picks, colors):
+        err = np.abs(raw(folder / f"w_{k}.bin") - ref)[inside]
+        mean = np.array([err[band == b].mean() for b in range(len(mid))])
+        top = np.array([err[band == b].max() for b in range(len(mid))])
+        ax.plot(mid, mean, color=color, linewidth=1.8, label=f"k = {k}")
+        ax.plot(mid, top, color=color, linewidth=1.0, linestyle=(0, (3, 2)))
+    ax.plot([], [], color=MUTED, linewidth=1.8, label="среднее в полосе")
+    ax.plot([], [], color=MUTED, linewidth=1.0, linestyle=(0, (3, 2)), label="максимум в полосе")
+    ax.set_yscale("log")
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Расстояние до границы ∂D", "|w(k) − w*|",
+          f"Ошибка по расстоянию до границы, {name.replace('x', '×')}")
+    ax.legend(frameon=False, loc="lower right", labelcolor=INK, fontsize=8.5, ncol=2)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_by_distance.png")
+
+
+def error_diagonal(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    corner = 1 - 1 / np.sqrt(2)
+    pts = [(i, i * N // M) for i in range(M + 1) if (i * N) % M == 0 and -1 + 2 * i / M <= corner]
+    ii, jj = np.array(pts).T
+    x = -1 + 2 * ii / M
+    t = np.hypot(x + 1, x + 1)
+    colors = ["#eb6834", "#1baf7a", "#2a78d6", INK]
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), dpi=150)
+    for k, color in zip(picks, colors):
+        e = (raw(folder / f"w_{k}.bin") - ref)[ii, jj]
+        ax.plot(t, e / np.abs(e).max(), color=color, linewidth=1.8,
+                label=f"k = {k}, максимум на диагонали {np.abs(e).max():.1e}")
+    ax.axhline(0, color=MUTED, linewidth=0.8)
+    ax.set_xlim(0, t[-1])
+    ax.grid(True, color=GRID, linewidth=0.8)
+    style(ax, "Расстояние вдоль диагонали от (−1, −1) до дуги γ", "(w(k) − w*) / max|w(k) − w*|",
+          f"Ошибка вдоль диагонали x = y, {name.replace('x', '×')}")
+    ax.legend(frameon=False, loc="lower left", labelcolor=INK, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "error_diagonal.png")
+
+
+def block_shares(name="800x1200", picks=(300, 900, 1500)):
+    iters, folder = snapshot_iters(name)
+    picks = [k for k in picks if k in iters] + [iters[-1]]
+    ref = raw(HERE / "dumps" / f"ref_{name}.bin")
+    M, N = ref.shape[0] - 1, ref.shape[1] - 1
+    px, py, _ = choose_decomp(M, N, BLOCKS)
+    fig, axes = plt.subplots(2, len(picks), figsize=(3.0 * len(picks) + 1, 6.4), dpi=150,
+                             gridspec_kw={"hspace": 0.45})
+    for c, k in enumerate(picks):
+        dw = raw(folder / f"dw_{k}.bin")
+        err = np.abs(raw(folder / f"w_{k}.bin") - ref)
+        share = np.zeros((px, py))
+        emax = np.zeros((px, py))
+        for a in range(px):
+            i0, ni = split(M - 1, px, a)
+            for b in range(py):
+                j0, nj = split(N - 1, py, b)
+                share[a, b] = (dw[i0:i0 + ni, j0:j0 + nj] ** 2).sum()
+                emax[a, b] = err[i0:i0 + ni, j0:j0 + nj].max()
+        share /= share.sum()
+        for r, (data, fmt, title) in enumerate([(100 * share, "{:.0f}", "доля в критерии, %"),
+                                                (emax / emax.max(), "{:.2f}", "ошибка / максимум")]):
+            ax = axes[r, c]
+            ax.imshow(data.T, origin="lower", cmap="Blues", extent=(-1, 1, -1, 1), vmin=0, vmax=data.max())
+            for a in range(px):
+                for b in range(py):
+                    x = -1 + (a + 0.5) * 2 / px
+                    y = -1 + (b + 0.5) * 2 / py
+                    v = data[a, b]
+                    ax.text(x, y, fmt.format(v), ha="center", va="center", fontsize=8,
+                            color="white" if v > 0.6 * data.max() else INK)
+            arc(ax)
+            style(ax, "x" if r == 1 else "", "y" if c == 0 else "", f"k = {k}\n{title}")
+            ax.title.set_fontsize(9.5)
+    fig.savefig(OUT / "block_shares.png", bbox_inches="tight")
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     decomposition()
     binding()
+    if (HERE / "results" / "history" / "real_800x1200.txt").exists() and (HERE / "dumps" / "snap_800x1200").exists():
+        zone_shares()
+        zone_rows()
+        convergence_maps()
+        error_ratio()
+        error_by_distance()
+        error_diagonal()
+        block_shares()
     dumps = HERE / "dumps"
     if (dumps / "serial_80x80.bin").exists() and (dumps / "mpi_80x80_p4.bin").exists():
         check80(dumps / "serial_80x80.bin", dumps / "mpi_80x80_p4.bin", 4)

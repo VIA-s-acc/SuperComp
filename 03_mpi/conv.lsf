@@ -1,0 +1,22 @@
+#BSUB -J mpiconv
+#BSUB -W 00:15
+#BSUB -n 16
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -o conv.%J.out
+#BSUB -e conv.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+run() {
+    mpiexec --bind-to core --map-by core -np 16 "$@"
+}
+run ./run_tests
+mkdir -p dumps/snap_800x1200 results/history
+for g in "80 80" "400 600" "800 1200"; do
+    set -- $g
+    run ./solver $1 $2 1e-12 --dump dumps/ref_$1x$2.bin
+done
+run ./solver 80 80 --history results/history/real_80x80.txt --ref dumps/ref_80x80.bin
+run ./solver 400 600 --history results/history/real_400x600.txt --ref dumps/ref_400x600.bin
+run ./solver 800 1200 --history results/history/real_800x1200.txt --ref dumps/ref_800x1200.bin --snap-every 300 dumps/snap_800x1200
+ls -l dumps/snap_800x1200 | head -20

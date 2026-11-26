@@ -22,6 +22,7 @@ struct Run {
     Decomp d;
     std::vector<double> w;
     std::vector<IterLog> log;
+    int zones[ZONES];
 };
 
 static Run solve(MPI_Comm comm, int M, int N, double delta, bool history = false)
@@ -40,6 +41,12 @@ static Run solve(MPI_Comm comm, int M, int N, double delta, bool history = false
     split(N - 1, run.d.py, coords[1], j0, nj);
     Grid g(M, N, i0, ni, j0, nj);
     setup(g, fictitious_coeffs);
+    for (int z = 0; z < ZONES; z++)
+        run.zones[z] = 0;
+    for (int li = 1; li <= ni; li++)
+        for (int lj = 1; lj <= nj; lj++)
+            run.zones[g.zone[li * g.s + lj]]++;
+    MPI_Allreduce(MPI_IN_PLACE, run.zones, ZONES, MPI_INT, MPI_SUM, cart);
     {
         Halo halo(cart, ni, nj);
         run.iters = cg(g, halo, delta, history ? &run.log : 0);
@@ -174,6 +181,36 @@ static void test_reference()
     check(ok, "history: one record per iteration, stops at first dw < delta", buf);
 }
 
+static void test_zones()
+{
+    Run all = solve(MPI_COMM_WORLD, 80, 80, 1e-6, true);
+    Run one;
+    if (rank == 0)
+        one = solve(MPI_COMM_SELF, 80, 80, 1e-6, true);
+    if (rank != 0)
+        return;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%d / %d / %d nodes", all.zones[0], all.zones[1], all.zones[2]);
+    check(all.zones[0] == 4985 && all.zones[1] == 79 && all.zones[2] == 1177,
+          "zones: 80x80 splits into 4985 inside, 79 cut, 1177 fictitious", buf);
+
+    double sum_err = 0, cmp_err = 0;
+    bool same = all.log.size() == one.log.size();
+    for (size_t i = 0; same && i < all.log.size(); i++) {
+        const IterLog &a = all.log[i], &b = one.log[i];
+        double sq = 0;
+        for (int z = 0; z < ZONES; z++) {
+            sq += a.dw_zone[z] * a.dw_zone[z];
+            cmp_err = std::max(cmp_err, std::fabs(a.dw_zone[z] - b.dw_zone[z]) / b.dw_zone[z]);
+        }
+        sum_err = std::max(sum_err, std::fabs(std::sqrt(sq) - a.dw) / a.dw);
+    }
+    std::snprintf(buf, sizeof buf, "worst relative mismatch %.1e", sum_err);
+    check(same && sum_err < 1e-12, "zones: parts add up to ||w(k) - w(k-1)||", buf);
+    std::snprintf(buf, sizeof buf, "worst relative difference %.1e over %zu iterations", cmp_err, all.log.size());
+    check(same && cmp_err < 1e-9, "zones: per-zone history on P processes = 1 process", buf);
+}
+
 int main(int argc, char **argv)
 {
     MPI_Init(&argc, &argv);
@@ -186,6 +223,7 @@ int main(int argc, char **argv)
     test_halo();
     test_same_as_one_process();
     test_reference();
+    test_zones();
     if (rank == 0)
         std::printf("%s: %d failed\n", failures ? "FAILED" : "OK", failures);
     MPI_Bcast(&failures, 1, MPI_INT, 0, MPI_COMM_WORLD);

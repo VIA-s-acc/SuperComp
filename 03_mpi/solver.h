@@ -2,6 +2,7 @@
 #define SOLVER_H
 
 #include <cmath>
+#include <algorithm>
 #include <cstddef>
 #include <mpi.h>
 #include <vector>
@@ -12,13 +13,16 @@ struct Grid {
     double h1, h2;
     size_t n, stride;
     std::vector<double> mem;
+    std::vector<unsigned char> zone;
     double *D, *w, *r, *p, *Ap;
 
     Grid(int M_, int N_, int i0_, int ni_, int j0_, int nj_)
         : M(M_), N(N_), i0(i0_), ni(ni_), j0(j0_), nj(nj_), s(nj_ + 2), h1((B1 - A1) / M_), h2((B2 - A2) / N_),
-          n(size_t(ni_ + 2) * (nj_ + 2)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0),
+          n(size_t(ni_ + 2) * (nj_ + 2)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0), zone(n, 0),
           D(&mem[0]), w(&mem[stride]), r(&mem[2 * stride]), p(&mem[3 * stride]), Ap(&mem[4 * stride]) {}
 };
+
+enum { ZONE_INSIDE = 0, ZONE_CUT = 1, ZONE_FICTITIOUS = 2, ZONES = 3 };
 
 typedef void (*Coeffs)(double x, double y, double h1, double h2, double &Q, double &F);
 
@@ -39,6 +43,7 @@ inline void setup(Grid &g, Coeffs coeffs)
             coeffs(x, y, g.h1, g.h2, Q, F);
             g.D[k] = 2 * ih1 + 2 * ih2 + Q;
             g.r[k] = F + Q * v0(x, y);
+            g.zone[k] = Q == 0 || F > 1 - 1e-9 ? ZONE_INSIDE : F < 1e-9 ? ZONE_FICTITIOUS : ZONE_CUT;
         }
 }
 
@@ -73,7 +78,7 @@ private:
     Halo &operator=(const Halo &);
 };
 
-inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
+inline std::vector<double> gather_field(const Grid &g, const double *field, bool boundary_v0, MPI_Comm cart)
 {
     int rank, size;
     MPI_Comm_rank(cart, &rank);
@@ -82,7 +87,7 @@ inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
     std::vector<double> block(size_t(g.ni) * g.nj);
     for (int li = 1; li <= g.ni; li++)
         for (int lj = 1; lj <= g.nj; lj++)
-            block[size_t(li - 1) * g.nj + lj - 1] = g.w[li * g.s + lj];
+            block[size_t(li - 1) * g.nj + lj - 1] = field[li * g.s + lj];
 
     int shape[4] = {g.i0, g.ni, g.j0, g.nj};
     std::vector<int> shapes(rank == 0 ? 4 * size : 1);
@@ -104,10 +109,11 @@ inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
     std::vector<double> w;
     if (rank != 0)
         return w;
-    w.resize(size_t(g.M + 1) * (g.N + 1));
-    for (int i = 0; i <= g.M; i++)
-        for (int j = 0; j <= g.N; j++)
-            w[size_t(i) * (g.N + 1) + j] = v0(A1 + i * g.h1, A2 + j * g.h2);
+    w.assign(size_t(g.M + 1) * (g.N + 1), 0);
+    if (boundary_v0)
+        for (int i = 0; i <= g.M; i++)
+            for (int j = 0; j <= g.N; j++)
+                w[size_t(i) * (g.N + 1) + j] = v0(A1 + i * g.h1, A2 + j * g.h2);
     for (int q = 0; q < size; q++) {
         const int *sh = &shapes[4 * q];
         for (int a = 0; a < sh[1]; a++)
@@ -117,12 +123,21 @@ inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
     return w;
 }
 
+inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
+{
+    return gather_field(g, g.w, true, cart);
+}
+
 struct IterLog {
     int k;
-    double dw, res;
+    double dw, res, err_c, err_e;
+    double dw_zone[ZONES], err_zone[ZONES];
 };
 
-inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log = 0)
+typedef void (*IterHook)(const Grid &g, MPI_Comm cart, int it, double alpha, bool last, void *ctx);
+
+inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log = 0, const double *ref = 0,
+              IterHook hook = 0, void *ctx = 0)
 {
     const int ni = g.ni, nj = g.nj, s = g.s;
     const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2), weight = g.h1 * g.h2;
@@ -170,9 +185,31 @@ inline int cg(Grid &g, const Halo &halo, double delta, std::vector<IterLog> *log
 
         double dw = std::fabs(alpha) * std::sqrt(weight * pp);
         if (log) {
-            IterLog e = {it, dw, std::sqrt(weight * next[1])};
+            IterLog e = {it, dw, std::sqrt(weight * next[1]), 0, 0, {0, 0, 0}, {0, 0, 0}};
+            const unsigned char *zone = &g.zone[0];
+            double sq[ZONES + 1] = {0, 0, 0, 0}, emax[ZONES] = {0, 0, 0};
+            for (int li = 1; li <= ni; li++)
+                for (int lj = 1; lj <= nj; lj++) {
+                    int k = li * s + lj;
+                    sq[zone[k]] += alpha * alpha * p[k] * p[k];
+                    if (ref) {
+                        double d = std::fabs(w[k] - ref[k]);
+                        emax[zone[k]] = std::max(emax[zone[k]], d);
+                        sq[ZONES] += d * d;
+                    }
+                }
+            MPI_Allreduce(MPI_IN_PLACE, sq, ZONES + 1, MPI_DOUBLE, MPI_SUM, halo.cart);
+            MPI_Allreduce(MPI_IN_PLACE, emax, ZONES, MPI_DOUBLE, MPI_MAX, halo.cart);
+            for (int z = 0; z < ZONES; z++) {
+                e.dw_zone[z] = std::sqrt(weight * sq[z]);
+                e.err_zone[z] = emax[z];
+                e.err_c = std::max(e.err_c, emax[z]);
+            }
+            e.err_e = std::sqrt(weight * sq[ZONES]);
             log->push_back(e);
         }
+        if (hook)
+            hook(g, halo.cart, it, alpha, dw < delta || it == max_iter, ctx);
         if (dw < delta)
             return it;
 

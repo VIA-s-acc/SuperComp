@@ -20,3 +20,11 @@ __pycache__/
 03_mpi/report/*.fls
 03_mpi/report/*.fdb_latexmk
 03_mpi/report/*.synctex.gz
+04_hybrid/run_tests
+04_hybrid/dumps/
+04_hybrid/report/*.aux
+04_hybrid/report/*.log
+04_hybrid/report/*.out
+04_hybrid/report/*.fls
+04_hybrid/report/*.fdb_latexmk
+04_hybrid/report/*.synctex.gz

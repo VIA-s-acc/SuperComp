@@ -28,3 +28,10 @@ __pycache__/
 04_hybrid/report/*.fls
 04_hybrid/report/*.fdb_latexmk
 04_hybrid/report/*.synctex.gz
+final_report/*.aux
+final_report/*.log
+final_report/*.out
+final_report/*.toc
+final_report/*.fls
+final_report/*.fdb_latexmk
+final_report/*.synctex.gz

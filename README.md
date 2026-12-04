@@ -12,6 +12,7 @@
 | `02_openmp` | OpenMP-программа, тесты, таблица 1, отчёт `report/report.pdf` |
 | `03_mpi` | MPI-программа, тесты, таблица 2, отчёт `report/report.pdf` |
 | `04_hybrid` | гибрид MPI + OpenMP, тесты, таблица 3 |
+| `final_report` | итоговый отчёт по всем этапам: `report.pdf` |
 
 В каждой папке `runs/aN/` — попытки: код, LSF-задача, вывод IBM Polus и README с разбором.
 
@@ -47,6 +48,7 @@ bsub < 04_hybrid/table3.lsf   # таблица 3: гибрид 2 × 1…8 и 4 �
 ```bash
 02_openmp/build_report.sh
 03_mpi/build_report.sh
+final_report/build.sh
 ```
 
 Строит `02_openmp/results/` (таблица 1, графики ускорения, сходимости и ошибки по итерациям,

@@ -1,0 +1,596 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setmainfont{PT Serif}
+\setsansfont{PT Sans}
+\setmonofont{Menlo}[Scale=0.85]
+\newfontfamily\cyrillicfont{PT Serif}
+\newfontfamily\cyrillicfontsf{PT Sans}
+\newfontfamily\cyrillicfonttt{Menlo}[Scale=0.85]
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{caption}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\captionsetup{font=small,labelsep=period}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt}
+\let\inputrows\@@input
+\makeatother
+\newcommand{\omp}{../02_openmp/results}
+\newcommand{\mpi}{../03_mpi/results}
+\newcommand{\hyb}{../04_hybrid/results}
+\newcommand{\student}{Хроян Георгий Овикович, группа 609}
+
+\title{Суперкомпьютерное моделирование и технологии\\[0.3em]
+\large Задание 1, вариант 18. Итоговый отчёт: OpenMP, MPI и MPI + OpenMP}
+\author{\student}
+\date{Декабрь 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Математическая постановка задачи}
+
+В области
+\[
+D = \{(x,y): -1<x,y<1\} \setminus \{(x-1)^2+(y-1)^2 \le 1\}
+\]
+(квадрат без четверти круга с центром в $(1,1)$) требуется приближённо решить задачу Дирихле
+\[
+-\Delta u = 1, \quad (x,y)\in D, \qquad u = \sin(x+y), \quad (x,y)\in\gamma = \partial D.
+\]
+
+\section{Численный метод}
+
+\textbf{Метод фиктивных областей.} Задача заменяется задачей в квадрате $\Pi=(-1,1)^2$:
+\[
+-\Delta v + Q(x,y)\,(v - v_0) = F(x,y), \qquad v\big|_{\partial\Pi} = v_0, \qquad v_0 = \sin(x+y),
+\]
+где $Q=0$, $F=1$ в $D$ и $Q=1/\varepsilon^2$, $F=0$ в фиктивной области $\hat D = \Pi\setminus\overline D$;
+$\varepsilon = h^2$, $h=\max(h_1,h_2)$. В $\hat D$ большой коэффициент $Q$ прижимает решение к $v_0$,
+и граничное условие на дуге выполняется приближённо без явного задания границы.
+
+\textbf{Разностная схема.} Сетка $x_i=-1+ih_1$, $y_j=-1+jh_2$, $h_1=2/M$, $h_2=2/N$. Во внутренних узлах
+\[
+-w_{\bar x x,ij} - w_{\bar y y,ij} + Q_{ij} w_{ij} = F_{ij} + Q_{ij} v_0(x_i,y_j),
+\]
+на границе квадрата $w_{ij}=v_0(x_i,y_j)$. Коэффициенты усредняются по клетке
+$\Pi_{ij}=[x_i\pm h_1/2]\times[y_j\pm h_2/2]$: при доле площади клетки внутри $D$, равной
+$s_{ij} = \operatorname{mes}(\Pi_{ij}\cap D)/(h_1h_2)$, получаем $F_{ij}=s_{ij}$,
+$Q_{ij}=(1-s_{ij})/\varepsilon^2$. Площадь пересечения клетки с кругом вычисляется точно
+(через первообразную $\sqrt{R^2-x^2}$ и включение-исключение по углам клетки).
+
+\textbf{Метод решения.} Система $Aw=B$ с симметричной положительно определённой матрицей решается
+методом сопряжённых градиентов с диагональным предобуславливателем $D_{ij} = 2/h_1^2+2/h_2^2+Q_{ij}$:
+$w^{(0)}=0$, $r^{(0)}=B-Aw^{(0)}$, $z^{(k)}=D^{-1}r^{(k)}$,
+\begin{gather*}
+\alpha_k=\frac{(z^{(k)},r^{(k)})}{(Ap^{(k)},p^{(k)})},\qquad w^{(k+1)}=w^{(k)}+\alpha_kp^{(k)},\qquad
+r^{(k+1)}=r^{(k)}-\alpha_kAp^{(k)},\\
+p^{(k+1)}=z^{(k+1)}+\frac{(z^{(k+1)},r^{(k+1)})}{(z^{(k)},r^{(k)})}\,p^{(k)},\qquad p^{(0)}=z^{(0)},
+\end{gather*}
+скалярное произведение $(u,v)=\sum h_1h_2u_{ij}v_{ij}$, остановка при
+$\|w^{(k+1)}-w^{(k)}\|_E<\delta=10^{-6}$, не более $(M-1)(N-1)$ итераций.
+
+\section{Последовательная программа}
+
+Сеточные функции хранятся одномерными массивами размера $(M+1)(N+1)$, узел $(i,j)$ имеет индекс
+$i(N+1)+j$. Граничные узлы содержат $v_0$ и не меняются. Одна итерация — три прохода по сетке:
+$Ap$ вместе с $(Ap,p)$ и $(p,p)$; обновление $w$, $r$ вместе с новым $(z,r)$; новое направление
+$p=z+\beta p$. Все массивы лежат в одном блоке памяти со сдвигом 13~КБ, чтобы элементы с одним
+индексом не попадали в одни наборы кэша L1 ядра POWER8; диагональ $D$ хранится готовой.
+
+\begin{table}[htbp]
+\centering\small
+\caption{История последовательной версии на Polus (каталог \texttt{01\_serial/runs}).}
+\begin{tabular}{@{}cL{8.2cm}cc@{}}
+\toprule
+№ & Изменение & Итерации, $80\times80$ & Время, с, $800\times1200$ \\
+\midrule
+1 & без предобуславливателя, $Q$ и $F$ по узлу & 305 & — \\
+2 & + диагональный предобуславливатель & 168 & — \\
+3 & + точная площадь клетки (совпадение с эталоном) & 167 & 29.98 (c2) \\
+4 & + один блок памяти со сдвигом, готовая диагональ & 167 & 29.20 (c2) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Узлы Polus различаются по скорости.} Один и тот же последовательный код на сетке
+$400\times600$ в разные дни считал за 2.33~с (polus-c4, ноябрь), 3.85~с (polus-c2), 4.54~с (polus-c3
+и, в декабре, polus-c4). Поэтому в каждой таблице ускорение считается относительно последовательной
+программы, запущенной в том же задании, и сравнивать между таблицами можно ускорение, но не время
+(табл.~\ref{tab:serial}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Последовательная программа в заданиях таблиц 1--3 (база ускорения), время в секундах.
+Решение одно и то же: 167, 962 и 1824 итерации, $w(0,0)$ = 0.241097385417, 0.243036155155,
+0.243249323970.}
+\label{tab:serial}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Сетка & Табл. 1 (polus-c2) & Табл. 2 (polus-c4) & Табл. 3 (polus-c3) \\
+\midrule
+$80\times80$ & 0.0182 & 0.0110 & 0.0214 \\
+$400\times600$ & 3.853 & 2.330 & 4.536 \\
+$800\times1200$ & 29.20 & 17.66 & 34.35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{OpenMP-программа}
+
+Программа состоит из \texttt{problem.h} (геометрия, точная площадь и коэффициенты),
+\texttt{solver.h} (сетка, заполнение коэффициентов, метод сопряжённых градиентов) и
+\texttt{solver.cpp} (аргументы, замер времени, вывод). Пять циклов по узлам сетки — подготовка
+коэффициентов, старт и три цикла итерации — размечены \texttt{parallel for}: строки $i$ делятся
+между нитями. Скалярные произведения считаются в тех же циклах через \texttt{reduction}:
+
+\begin{Verbatim}[fontsize=\footnotesize,frame=single,framesep=2mm]
+#pragma omp parallel for reduction(+:pAp, pp)
+for (int i = 1; i < M; i++)
+    for (int j = 1; j < N; j++) {
+        int k = i * s + j;
+        Ap[k] = D[k] * p[k] - ih1 * (p[k - s] + p[k + s]) - ih2 * (p[k - 1] + p[k + 1]);
+        pAp += Ap[k] * p[k];
+        pp += p[k] * p[k];
+    }
+\end{Verbatim}
+
+Нити привязаны к ядрам через \texttt{GOMP\_CPU\_AFFINITY} (GCC 4.8.5 на Polus не поддерживает
+\texttt{OMP\_PLACES}): каждая нить — на первый аппаратный поток своего ядра POWER8, задача занимает
+узел целиком (16 ядер); при 32 нитях — по две нити на ядро.
+
+\textbf{История попыток} (каталог \texttt{02\_openmp/runs}): 1)~\texttt{parallel for} без
+\texttt{reduction} — гонка данных на суммах, метод не сходится; 2)~\texttt{reduction} — решение
+верное, но на $400\times600$ лишь $\times4.9$ на 16 нитях; 3)~привязка нитей к ядрам и узел целиком —
+$\times12.5$ (рис.~\ref{fig:binding_omp}); 4)~разделение кода на файлы, тесты, история итераций.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{\omp/binding.png}
+\caption{OpenMP, сетка $400\times600$: ускорение без привязки нитей (попытка 2) и с привязкой (попытка 3).}
+\label{fig:binding_omp}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{OpenMP против последовательной программы, сетка $80\times80$ (polus-c2).}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Нити & Итерации & Время, с & Ускорение & $w(0,0)$ & $|w-w_{\text{serial}}|$ \\
+\midrule
+\inputrows \omp/t80_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Результаты расчётов на ПВС IBM Polus (OpenMP-код; таблица 1 задания), узел polus-c2.}
+\label{tab:omp}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+Нити & Сетка $M\times N$ & Итерации & Время, с & Ускорение \\
+\midrule
+\inputrows \omp/table1_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{\omp/speedup_omp.png}
+\caption{Ускорение OpenMP-программы относительно последовательной.}
+\end{figure}
+
+До 16 нитей ускорение близко к линейному (12.2 и 15.2 на 16 нитях). 32 нити на 16 ядрах (по две на
+ядро) на $800\times1200$ дают небольшой прирост (16.9), а на $400\times600$ замедляют (11.2): нити
+делят вычислительные блоки и кэш ядра, а метод ограничен пропускной способностью памяти.
+
+\section{MPI-программа}
+
+\subsection{Разбиение области на домены}
+
+Внутренние узлы, $(M-1)\times(N-1)$, делятся между $P$ процессами на $p_x\times p_y$ прямоугольных
+блоков, $p_xp_y=P$. По каждому направлению $n$ узлов делятся на $p$ частей: первые $n\bmod p$ частей
+получают $\lfloor n/p\rfloor+1$ узлов, остальные — $\lfloor n/p\rfloor$, поэтому число узлов по $x$
+и по $y$ любых двух блоков отличается не больше чем на единицу. Из всех разложений $P=p_xp_y$
+выбирается то, у которого худшее по блокам отношение числа узлов по $x$ и по $y$ минимально.
+Требование $[1/2,2]$ выполнено для всех сеток и чисел процессов таблиц 2 и 3 (худшее отношение 1.52).
+Исключение — $80\times80$ на двух процессах: блоки $79\times40$ и $79\times39$, отношение 2.026,
+другого разбиения нет; программа печатает предупреждение.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\mpi/decomposition.png}
+\caption{Разбиение сетки $400\times600$ на 8, 16 и 32 блока.}
+\end{figure}
+
+\subsection{Программа}
+
+Процессы образуют декартову решётку (\texttt{MPI\_Cart\_create}). Процесс хранит свои
+$n_i\times n_j$ узлов и слой гало шириной один узел; коэффициенты вычисляет сам. Перед каждым
+умножением $Ap$ процесс обменивается с четырьмя соседями крайними строками и столбцами
+(\texttt{MPI\_Sendrecv}; столбец лежит в памяти с шагом $n_j+2$, для него —
+\texttt{MPI\_Type\_vector}). Скалярные произведения — сумма по своим узлам и
+\texttt{MPI\_Allreduce}: за итерацию один обмен гало и два \texttt{MPI\_Allreduce}. Время —
+\texttt{MPI\_Wtime}, максимум по процессам; решение собирается на процесс 0
+(\texttt{MPI\_Gatherv}). Программа собирается GCC (\texttt{OMPI\_CXX=g++ mpicxx}), процессы
+привязаны к ядрам (\texttt{mpiexec -{}-bind-to core -{}-map-by core}), 32 процесса — на двух узлах.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Попытки MPI-программы на Polus (каталог \texttt{03\_mpi/runs}).}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}cL{6.3cm}L{6.6cm}@{}}
+\toprule
+№ & Изменение & Результат \\
+\midrule
+1 & разбиение, гало, \texttt{MPI\_Allreduce}; обмен только строками & на 2 и 4 процессах
+$w(0,0)=-0.0058$ вместо $0.2411$ — решается другая задача \\
+2 & обмен в четыре стороны & верно, но один процесс вдвое медленнее последовательной программы \\
+3 & сборка XL и GCC & обе одинаково медленные — причина в коде \\
+4 & суммы скалярных произведений в локальных переменных & один процесс — как serial, $\times4$ на 4 \\
+5 & два узла, процесс на ядро & 16 процессов $\times15.4$ вместо $\times10.3$; 32 — $\times28.6$ вместо $\times11.1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Замедление в попытках 2--3.} Суммы копились прямо в массиве, адрес которого затем
+передавался в \texttt{MPI\_Allreduce}. Компилятор не мог доказать, что запись в \texttt{Ap[k]} не
+меняет этот массив, и на каждом узле загружал суммы из памяти и сохранял обратно; цикл не
+векторизовался. После переноса сумм в локальные переменные один процесс стал вдвое быстрее.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.58\textwidth]{\mpi/binding_mpi.png}
+\caption{MPI, сетка $400\times600$: раскладка процессов по умолчанию и процесс на ядро (попытка 5).}
+\end{figure}
+
+\subsection{Результаты}
+
+\begin{table}[htbp]
+\centering\small
+\caption{MPI против последовательной программы, сетка $80\times80$ (polus-c4).}
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+Процессы & Разбиение & Итерации & Время, с & Ускорение & $w(0,0)$ & $|w-w_{\text{serial}}|$ \\
+\midrule
+\inputrows \mpi/t80_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Результаты расчётов на ПВС IBM Polus (MPI-код; таблица 2 задания). $P\le16$ — узел polus-c4,
+$P=32$ — polus-c4 и polus-c3 по 16 процессов.}
+\label{tab:mpi}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Процессы & Разбиение & Сетка $M\times N$ & Итерации & Время, с & Ускорение \\
+\midrule
+\inputrows \mpi/table2_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{\mpi/speedup_mpi.png}
+\caption{Ускорение MPI-программы: сплошные — табл.~\ref{tab:mpi}, пунктир — относительно
+последовательной программы на более медленном узле (табл.~\ref{tab:slow}).}
+\end{figure}
+
+До 16 процессов ускорение почти идеальное (14.7 и 15.7). На 32 процессах оно не растёт: вторая
+половина процессов работала на polus-c3, который в ноябре был почти вдвое медленнее polus-c4, а время
+программы — максимум по процессам. Отдельный расчёт на узлах polus-c3 и polus-c2 с последовательной
+программой на медленном узле показал, что обмен между узлами почти не стоит времени (табл.~\ref{tab:slow}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{MPI: ускорение относительно последовательной программы на более медленном узле (polus-c3);
+$P=16$ — polus-c3, $P=32$ — polus-c3 и polus-c2.}
+\label{tab:slow}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+Процессы & Сетка $M\times N$ & $T_{\text{serial}}$, с & Время, с & Ускорение \\
+\midrule
+\inputrows \mpi/slow_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Гибридная программа MPI + OpenMP}
+
+\subsection{Программа}
+
+В MPI-программу добавлены директивы OpenMP: те же пять циклов по узлам блока процесса размечены
+\texttt{parallel for} с \texttt{reduction}. Обмен гало и \texttt{MPI\_Allreduce} выполняет главная
+нить вне параллельных областей, поэтому MPI инициализируется через \texttt{MPI\_Init\_thread} с уровнем
+\texttt{MPI\_THREAD\_FUNNELED}. Запуск:
+\begin{Verbatim}[fontsize=\footnotesize,frame=single,framesep=2mm]
+OMP_NUM_THREADS=T mpiexec -x OMP_NUM_THREADS --map-by socket:PE=T --bind-to core \
+                          -np P ./bind.sh ./solver M N
+\end{Verbatim}
+\texttt{-{}-map-by socket:PE=T} выделяет каждому процессу $T$ ядер и ставит процессы на разные сокеты
+узла (на узле 2 сокета по 10 ядер POWER8). Обёртка \texttt{bind.sh} читает выделенные процессу
+процессоры (\texttt{Cpus\_allowed\_list}), берёт первый аппаратный поток каждого ядра и передаёт их
+нитям через \texttt{GOMP\_CPU\_AFFINITY}. Для 4 процессов — \texttt{-{}-map-by ppr:1:socket:PE=T}: по
+процессу на сокет, два узла.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Попытки гибридной программы на Polus (каталог \texttt{04\_hybrid/runs}), 2 процесса, $400\times600$.}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}cL{6.3cm}L{6.6cm}@{}}
+\toprule
+№ & Изменение & Результат \\
+\midrule
+1 & директивы OpenMP в MPI-коде, запуск как у MPI (\texttt{-{}-bind-to core}) & каждый процесс на одном
+ядре, все его нити делят это ядро: 8 нитей — $\times1.28$ к одной \\
+2 & процессу $T$ ядер (\texttt{-{}-map-by socket:PE=T}) & $\times6.4$ к одной нити на 8 нитях, но на 2--4
+нитях время случайно: две нити иногда попадают на одно ядро \\
+3 & каждая нить на своём ядре (\texttt{bind.sh}) & стабильно: $\times1.96$, $\times3.70$, $\times6.56$ на 2, 4, 8 нитях \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figs/binding_hybrid.png}
+\caption{Гибрид, 2 процесса, сетка $400\times600$: ускорение к одной нити на процесс в трёх попытках.}
+\end{figure}
+
+\subsection{Результаты}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Гибрид против последовательной программы, сетка $80\times80$, 4 нити на процесс (polus-c3).}
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+Процессы & Нити & Итерации & Время, с & Ускорение & $w(0,0)$ & $|w-w_{\text{serial}}|$ \\
+\midrule
+\inputrows \hyb/t80_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Результаты расчётов на ПВС IBM Polus (MPI + OpenMP код; таблица 3 задания). 2 процесса — узел
+polus-c3; 4 процесса — polus-c3 и polus-c4, по процессу на сокет.}
+\label{tab:hybrid}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Процессы MPI & Нити в процессе & Сетка $M\times N$ & Итерации & Время, с & Ускорение \\
+\midrule
+\inputrows \hyb/table3_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{\hyb/speedup_hybrid.png}
+\caption{Ускорение гибридной программы по общему числу ядер; пунктир — MPI-программа (табл.~\ref{tab:mpi}).}
+\end{figure}
+
+До 8 ядер ускорение почти идеальное, на 16 ядрах — 12.9 ($2\times8$, $400\times600$) и 15.4
+($4\times4$, $800\times1200$), на 32 ядрах двух узлов — 28.0 ($4\times8$). Чистый MPI на 32 процессах
+в табл.~\ref{tab:mpi} дал только 16.2, но это не преимущество гибрида: в декабре узлы polus-c3 и
+polus-c4 считали с одинаковой скоростью (последовательная программа — 4.54~с на $400\times600$ на
+обоих), а в ноябре второй узел был вдвое медленнее. Относительно медленного узла MPI на 32 процессах
+давал 31.5 (табл.~\ref{tab:slow}).
+
+\section{Сравнение реализаций}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figs/speedup_all.png}
+\caption{Ускорение трёх реализаций относительно последовательной программы по числу ядер
+(табл. 1--3; базы ускорения сняты на разных узлах, табл.~\ref{tab:serial}).}
+\label{fig:all}
+\end{figure}
+
+\begin{itemize}
+\item До 8 ядер все три реализации ускоряются почти идеально (рис.~\ref{fig:all}).
+\item На 16 ядрах одного узла MPI быстрее всех (14.7 и 15.7): у процессов нет общих данных, каждый
+работает со своим блоком. OpenMP и гибрид на $400\times600$ дают 12.2 и 12.9, на $800\times1200$ все три
+реализации близки (15.2--15.7).
+\item На 32 ядрах: OpenMP — это две нити на ядро одного узла (11.2 и 16.9), MPI и гибрид — два узла.
+Гибрид дал 28.0 на одинаковых узлах; MPI на неодинаковых — 16.2 относительно быстрого узла и 31.5
+относительно медленного.
+\item Во всех трёх реализациях решающей для ускорения оказалась привязка к ядрам: нитей (OpenMP),
+процессов (MPI) и того и другого (гибрид).
+\end{itemize}
+
+\section{Тестирование}
+
+Каждая реализация проверяется тестами (\texttt{make test}); тесты проходят на Mac и на Polus.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Тесты.}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{3.6cm}L{11cm}@{}}
+\toprule
+Программа & Что проверяется \\
+\midrule
+OpenMP (14 тестов) & точная площадь пересечения клетки с $D$ (сумма по клеткам $= 4-\pi/4$ с ошибкой
+$10^{-13}$); эталон $20$, $40$, $80$ (44, 85, 167 итераций); тестовая задача с точным решением
+$u=\sin(x+y)$: ошибка $1.34\cdot10^{-4}$, $3.36\cdot10^{-5}$, $8.43\cdot10^{-6}$ — второй порядок;
+фиктивная область ($|w-v_0|\to0$); одинаковое решение на 1--8 нитях ($2\cdot10^{-15}$); история
+итераций и её разбивка по зонам \\
+MPI (12 тестов, 1--16 процессов) & разбиение: покрытие, размеры блоков, отношение $[1/2,2]$; обмен гало
+(на 16 процессах 636 узлов, все верные); решение на $P$ процессах против одного ($2.2\cdot10^{-15}$);
+эталон $80\times80$; история и её разбивка по зонам на $P$ процессах против одного \\
+MPI + OpenMP (14 тестов) & тесты MPI-версии и «4 нити на процесс = 1 нить» ($2\cdot10^{-15}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Тесты MPI чувствительны к ошибке первой попытки: если убрать обмен столбцами, на двух процессах падают
+четыре теста — 80 неверных узлов гало, 170 итераций вместо 167 и $w(0,0)=-0.0058$.
+
+\section{Сходимость метода}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\omp/iterations.png}
+\caption{Изменение решения за итерацию и невязка, $\delta=10^{-6}$.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\omp/error_iterations.png}
+\caption{Ошибка по итерациям в норме $C$. Слева — задача варианта 18 относительно $w^*$
+(решение той же разностной задачи с $\delta=10^{-12}$); справа — тестовая задача относительно точного
+решения.}
+\end{figure}
+
+Число итераций растёт примерно пропорционально $1/h$ (167, 962, 1824). На тестовой задаче ошибка
+выходит на уровень ошибки разностной схемы ($8.4\cdot10^{-6}$, $2.4\cdot10^{-7}$, $6.2\cdot10^{-8}$).
+
+\subsection{Распределение сходимости по области}
+
+Чтобы увидеть, за счёт какой части области срабатывает критерий остановки, узлы разбиты на три зоны
+по доле площади клетки: внутри $D$ ($s_{ij}=1$), клетки на дуге $\gamma$ ($0<s_{ij}<1$) и фиктивная
+область ($s_{ij}=0$). Программа записывает по итерациям вклад каждой зоны в
+$\|w^{(k)}-w^{(k-1)}\|_E^2$ и максимум ошибки $|w^{(k)}-w^*|$ в зоне, а также сохраняет поля для карт.
+Здесь $w^{(k)}-w^{(k-1)}=\alpha_kp^{(k)}$ — изменение решения, по норме которого метод останавливается,
+а $w^{(k)}-w^*$ — то, что метод ещё не досчитал. Все три программы дают одну и ту же картину: снимки
+MPI-программы на 16 процессах и гибрида на $2\times8$ совпадают со снимками OpenMP-программы до
+$7\cdot10^{-13}$; ниже — данные MPI-программы.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Последняя итерация: доля зон в $\|w^{(k)}-w^{(k-1)}\|_E^2$ (\%) и максимум ошибки в зоне.}
+\begin{tabular}{@{}ccccccccc@{}}
+\toprule
+& & & \multicolumn{3}{c}{Доля в $\|w^{(k)}-w^{(k-1)}\|^2_E$, \%} & \multicolumn{3}{c}{$\max|w^{(k)}-w^*|$} \\
+\cmidrule(lr){4-6}\cmidrule(l){7-9}
+Сетка & $k$ & $\|w^{(k)}-w^{(k-1)}\|_E$ & внутри $D$ & на дуге & фикт. & внутри $D$ & на дуге & фикт. \\
+\midrule
+\inputrows \mpi/zone_rows.tex
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\mpi/zone_shares.png}
+\caption{Сетка $800\times1200$: доля зон в $\|w^{(k)}-w^{(k-1)}\|_E^2$ и максимум ошибки по зонам.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\mpi/convergence_maps.png}
+\caption{Сетка $800\times1200$, 16 процессов, снимки каждые 300 итераций; пунктир — границы блоков.
+Сверху — изменение решения за итерацию, снизу — ошибка; каждый снимок нормирован на свой максимум.}
+\end{figure}
+
+\begin{itemize}
+\item Первая итерация почти целиком меняет фиктивную область (96--99.6\% от
+$\|w^{(1)}-w^{(0)}\|_E^2$): там $Q=1/\varepsilon^2$ огромен, и предобусловленный шаг сразу ставит
+$w\approx v_0$. Начиная с пятой итерации критерий остановки на 99.95\% и больше определяет область $D$.
+\item Ошибка — гладкие крупные пятна по всей $D$; у дуги она в 125--230 раз меньше. Медленнее всего
+сходится середина области, а не граница. Границ блоков на картах не видно — обмен гало корректен.
+\item В момент остановки ошибка больше критерия в 8, 60 и 173 раза на трёх сетках (рис.~\ref{fig:ratio}),
+поэтому $\delta=10^{-6}$ даёт итерационную ошибку $10^{-5}$--$10^{-4}$.
+\item У границы $\partial D$ ошибка в 20--90 раз меньше, чем в глубине; дальше 0.2 от границы почти
+не зависит от расстояния (рис.~\ref{fig:distance}). Вдоль диагонали один пологий горб ошибки к концу
+счёта сменяется несколькими горбами разного знака (рис.~\ref{fig:diagonal}).
+\item В MPI-программе блок, целиком лежащий в фиктивной области, и два блока, где она занимает 92\%
+узлов, вносят в критерий 0--0.2\%, хотя считают столько же узлов (рис.~\ref{fig:blocks}): 20\% узлов
+сетки — фиктивная область.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{\mpi/error_ratio.png}
+\caption{Отношение итерационной ошибки к величине, по которой останавливается метод.}
+\label{fig:ratio}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{\mpi/error_by_distance.png}
+\caption{Средняя и максимальная ошибка в полосах по расстоянию до границы $\partial D$, $800\times1200$.}
+\label{fig:distance}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{\mpi/error_diagonal.png}
+\caption{Ошибка вдоль диагонали $x=y$, нормированная на свой максимум, $800\times1200$.}
+\label{fig:diagonal}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{\mpi/block_shares.png}
+\caption{Сетка $800\times1200$, блоки $4\times4$: доля блока в $\|w^{(k)}-w^{(k-1)}\|_E^2$ (сверху)
+и максимум ошибки в блоке (снизу).}
+\label{fig:blocks}
+\end{figure}
+
+\section{Приближённое решение}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.56\textwidth]{\mpi/solution_mpi.png}
+\caption{Решение на сетке $800\times1200$, полученное MPI-программой на 16 процессах и собранное на
+процесс 0; пунктир — границы блоков $4\times4$.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{\omp/solution_grids.png}
+\caption{Решение на сетках $20\times20$, $40\times40$, $80\times80$ и $800\times1200$ в одной шкале.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.66\textwidth]{\omp/grid_convergence.png}
+\caption{Значение $w(0,0)$ на сгущающихся сетках.}
+\end{figure}
+
+На грубых сетках видна ступенчатая аппроксимация дуги клетками сетки; при сгущении граница
+сглаживается, а $w(0,0)$ устанавливается около $0.2432$.
+
+\section{Выводы}
+
+\begin{itemize}
+\item Все три параллельные программы дают то же решение, что последовательная: то же число итераций на
+любом числе нитей и процессов, $w(0,0)$ совпадает до $10^{-12}$.
+\item На одном узле (16 ядер) ускорение 12--16: MPI 14.7 и 15.7, гибрид 12.9 и 15.4, OpenMP 12.2 и 15.2.
+На двух узлах (32 ядра) гибрид дал 28.0 на $800\times1200$; MPI — 31.5 относительно медленного узла.
+\item Главным для ускорения во всех трёх реализациях была привязка к ядрам: без неё OpenMP на 16 нитях
+был в 2.5 раза медленнее, MPI на 32 процессах — в 2.6 раза, а гибрид с процессом на одном ядре почти
+не ускорялся от нитей.
+\item В MPI-программе вдвое замедляла работу передача адреса накапливаемых сумм в \texttt{MPI\_Allreduce}:
+компилятор держал суммы в памяти, а не в регистрах.
+\item Узлы Polus различаются по скорости почти вдвое и меняются со временем, поэтому ускорение
+считается только относительно последовательной программы в том же задании.
+\item Критерий остановки определяется областью $D$, а ошибка в момент остановки в 60--170 раз больше
+критерия на больших сетках; фиктивная область сходится за первые итерации.
+\end{itemize}
+\end{document}

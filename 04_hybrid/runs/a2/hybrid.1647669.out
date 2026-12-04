@@ -1,0 +1,73 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1647669: <hybrid> in cluster <MSUCluster> Done
+
+Job <hybrid> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 13:48:43 2026
+Job was executed on host(s) <16*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 13:48:45 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/04_hybrid> was used as the working directory.
+Started at Fri Dec  4 13:48:45 2026
+Terminated at Fri Dec  4 13:48:59 2026
+Results reported at Fri Dec  4 13:48:59 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J hybrid
+#BSUB -W 00:15
+#BSUB -n 16
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -o hybrid.%J.out
+#BSUB -e hybrid.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+run() {
+    export OMP_NUM_THREADS=$2
+    mpiexec -x OMP_NUM_THREADS --map-by socket:PE=$2 --bind-to core -np $1 ./solver $3 $4
+}
+../01_serial/solver 80 80
+../01_serial/solver 400 600
+run 1 4 80 80
+run 2 4 80 80
+for t in 1 2 4 8; do
+    run 2 $t 400 600
+done
+for t in 4 8; do
+    echo "== bindings for P=2 T=$t" >&2
+    OMP_NUM_THREADS=$t mpiexec -x OMP_NUM_THREADS --report-bindings --map-by socket:PE=$t --bind-to core -np 2 ./solver 80 80 > /dev/null
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   30.36 sec.
+    Max Memory :                                 132 MB
+    Average Memory :                             99.25 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                15
+    Run time :                                   14 sec.
+    Turnaround time :                            16 sec.
+
+The output (if any) follows:
+
+RESULT impl=serial attempt=4 M=80 N=80 P=1 T=1 iters=167 time=0.021416 w00=0.241097385417
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=4.538114 w00=0.243036155155
+RESULT impl=hybrid attempt=2 M=80 N=80 P=1 T=4 iters=167 time=0.007588 w00=0.241097385417 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=2 M=80 N=80 P=2 T=4 iters=167 time=0.008016 w00=0.241097385417 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=2 M=400 N=600 P=2 T=1 iters=962 time=2.262202 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=2 M=400 N=600 P=2 T=2 iters=962 time=1.400469 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=2 M=400 N=600 P=2 T=4 iters=962 time=0.693086 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=2 M=400 N=600 P=2 T=8 iters=962 time=0.352298 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+
+
+PS:
+
+Read file <hybrid.1647669.err> for stderr output of this job.
+

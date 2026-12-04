@@ -1,0 +1,104 @@
+Sender: LSF System <lsfadmin@polus-c3-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1647688: <hybconv> in cluster <MSUCluster> Done
+
+Job <hybconv> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 14:08:09 2026
+Job was executed on host(s) <16*polus-c3-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 14:08:52 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/04_hybrid> was used as the working directory.
+Started at Fri Dec  4 14:08:52 2026
+Terminated at Fri Dec  4 14:09:21 2026
+Results reported at Fri Dec  4 14:09:21 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J hybconv
+#BSUB -W 00:15
+#BSUB -n 16
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -o conv.%J.out
+#BSUB -e conv.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+export SHOW_AFFINITY=
+run() {
+    local np=$1
+    export OMP_NUM_THREADS=$2
+    shift 2
+    mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --map-by socket:PE=$OMP_NUM_THREADS --bind-to core -np $np ./bind.sh "$@"
+}
+run 1 4 ./run_tests
+run 2 4 ./run_tests
+mkdir -p dumps/snap_800x1200 results/history
+for g in "80 80" "400 600" "800 1200"; do
+    set -- $g
+    run 2 8 ./solver $1 $2 1e-12 --dump dumps/ref_$1x$2.bin
+done
+run 2 8 ./solver 80 80 --history results/history/real_80x80.txt --ref dumps/ref_80x80.bin
+run 2 8 ./solver 400 600 --history results/history/real_400x600.txt --ref dumps/ref_400x600.bin
+run 2 8 ./solver 800 1200 --history results/history/real_800x1200.txt --ref dumps/ref_800x1200.bin --snap-every 300 dumps/snap_800x1200
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   181.73 sec.
+    Max Memory :                                 199 MB
+    Average Memory :                             137.71 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                29
+    Run time :                                   33 sec.
+    Turnaround time :                            72 sec.
+
+The output (if any) follows:
+
+== 1 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             1x1 blocks, 0 halo nodes, 0 wrong
+PASS  processes: 80x80 on 1 processes = 1 process                  1x1, iters 167 / 167, max diff 1.1e-15
+PASS  processes: 41x67 on 1 processes = 1 process                  1x1, iters 118 / 118, max diff 1.0e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+PASS  zones: 80x80 splits into 4985 inside, 79 cut, 1177 fictitious 4985 / 79 / 1177 nodes
+PASS  zones: parts add up to ||w(k) - w(k-1)||                     worst relative mismatch 1.1e-14
+PASS  zones: per-zone history on P processes = 1 process           worst relative difference 1.6e-13 over 167 iterations
+PASS  threads: 80x80, 4 threads = 1 thread per process             iters 167 / 167, max diff 1.9e-15
+PASS  threads: 41x67, 4 threads = 1 thread per process             iters 118 / 118, max diff 1.6e-15
+OK: 0 failed
+== 2 processes
+PASS  decomp: px*py = P, blocks cover every node once              grids 80, 400x600, 800x1200, 41x67; P = 1..32
+PASS  decomp: block sizes differ by at most 1 in x and in y        
+PASS  decomp: node ratio in [1/2, 2] for all table grids and P     worst ratio 1.515
+PASS  decomp: 80x80 on 2 processes cannot meet [1/2, 2]            1x2, ratio 2.026
+PASS  halo: every halo node gets the neighbour's value             1x2 blocks, 80 halo nodes, 0 wrong
+PASS  processes: 80x80 on 2 processes = 1 process                  1x2, iters 167 / 167, max diff 1.4e-15
+PASS  processes: 41x67 on 2 processes = 1 process                  1x2, iters 118 / 118, max diff 1.3e-15
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial      iters 167, w(0,0) = 0.241097385417
+PASS  history: one record per iteration, stops at first dw < delta 167 records, last dw 9.47e-07
+PASS  zones: 80x80 splits into 4985 inside, 79 cut, 1177 fictitious 4985 / 79 / 1177 nodes
+PASS  zones: parts add up to ||w(k) - w(k-1)||                     worst relative mismatch 3.1e-15
+PASS  zones: per-zone history on P processes = 1 process           worst relative difference 4.9e-12 over 167 iterations
+PASS  threads: 80x80, 4 threads = 1 thread per process             iters 167 / 167, max diff 1.7e-15
+PASS  threads: 41x67, 4 threads = 1 thread per process             iters 118 / 118, max diff 1.0e-15
+OK: 0 failed
+RESULT impl=hybrid attempt=3 M=80 N=80 P=2 T=8 iters=255 time=0.014399 w00=0.241100348802 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=3 M=400 N=600 P=2 T=8 iters=1775 time=0.652868 w00=0.243048603654 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=3 M=800 N=1200 P=2 T=8 iters=3335 time=4.393841 w00=0.243255080284 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=3 M=80 N=80 P=2 T=8 iters=167 time=0.018726 w00=0.241097385417 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=3 M=400 N=600 P=2 T=8 iters=962 time=2.274431 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=hybrid attempt=3 M=800 N=1200 P=2 T=8 iters=1824 time=17.165580 w00=0.243249323971 decomp=1x2 cc=gcc bin=./solver
+
+
+PS:
+
+Read file <conv.1647688.err> for stderr output of this job.

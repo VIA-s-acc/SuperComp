@@ -1,0 +1,22 @@
+#BSUB -J table2
+#BSUB -W 00:20
+#BSUB -n 32
+#BSUB -x
+#BSUB -R "span[ptile=16]"
+#BSUB -o table2.%J.out
+#BSUB -e table2.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
+run() {
+    mpiexec --bind-to core --map-by core -np "$@"
+}
+run 32 --report-bindings ./solver 80 80 > /dev/null
+for rep in 1 2; do
+    ../01_serial/solver 80 80
+    ../01_serial/solver 400 600
+    ../01_serial/solver 800 1200
+    for p in 1 2 4; do run $p ./solver 80 80; done
+    for p in 1 2 4 8 16 32; do run $p ./solver 400 600; done
+    for p in 1 2 4 8 16 32; do run $p ./solver 800 1200; done
+done

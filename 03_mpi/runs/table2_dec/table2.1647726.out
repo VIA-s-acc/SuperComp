@@ -1,0 +1,101 @@
+Sender: LSF System <lsfadmin@polus-c2-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1647726: <table2> in cluster <MSUCluster> Done
+
+Job <table2> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 14:23:40 2026
+Job was executed on host(s) <16*polus-c2-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Fri Dec  4 14:23:53 2026
+                            <16*polus-c4-ib.bmc.hpc.cs.msu.ru>
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/03_mpi> was used as the working directory.
+Started at Fri Dec  4 14:23:53 2026
+Terminated at Fri Dec  4 14:27:31 2026
+Results reported at Fri Dec  4 14:27:31 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J table2
+#BSUB -W 00:20
+#BSUB -n 32
+#BSUB -x
+#BSUB -R "span[ptile=16]"
+#BSUB -o table2.%J.out
+#BSUB -e table2.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
+run() {
+    mpiexec --bind-to core --map-by core -np "$@"
+}
+run 32 --report-bindings ./solver 80 80 > /dev/null
+for rep in 1 2; do
+    ../01_serial/solver 80 80
+    ../01_serial/solver 400 600
+    ../01_serial/solver 800 1200
+    for p in 1 2 4; do run $p ./solver 80 80; done
+    for p in 1 2 4 8 16 32; do run $p ./solver 400 600; done
+    for p in 1 2 4 8 16 32; do run $p ./solver 800 1200; done
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   520.69 sec.
+    Max Memory :                                 902 MB
+    Average Memory :                             104.06 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              20
+    Max Threads :                                57
+    Run time :                                   220 sec.
+    Turnaround time :                            231 sec.
+
+The output (if any) follows:
+
+LSB_MCPU_HOSTS=polus-c2-ib.bmc.hpc.cs.msu.ru 16 polus-c4-ib.bmc.hpc.cs.msu.ru 16 
+RESULT impl=serial attempt=4 M=80 N=80 P=1 T=1 iters=167 time=0.018209 w00=0.241097385417
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=3.874598 w00=0.243036155155
+RESULT impl=serial attempt=4 M=800 N=1200 P=1 T=1 iters=1824 time=29.270197 w00=0.243249323970
+RESULT impl=mpi attempt=5 M=80 N=80 P=1 T=1 iters=167 time=0.017673 w00=0.241097385417 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=80 N=80 P=2 T=1 iters=167 time=0.010508 w00=0.241097385417 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=80 N=80 P=4 T=1 iters=167 time=0.006514 w00=0.241097385417 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=1 T=1 iters=962 time=3.617416 w00=0.243036155155 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=2 T=1 iters=962 time=1.849018 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=4 T=1 iters=962 time=0.933286 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=8 T=1 iters=962 time=0.485694 w00=0.243036155155 decomp=2x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=16 T=1 iters=962 time=0.259513 w00=0.243036155155 decomp=4x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=32 T=1 iters=962 time=0.161324 w00=0.243036155155 decomp=4x8 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=1 T=1 iters=1824 time=27.321347 w00=0.243249323970 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=2 T=1 iters=1824 time=14.014512 w00=0.243249323971 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=4 T=1 iters=1824 time=7.015187 w00=0.243249323971 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=8 T=1 iters=1824 time=3.535900 w00=0.243249323971 decomp=2x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=16 T=1 iters=1824 time=1.804347 w00=0.243249323971 decomp=4x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=32 T=1 iters=1824 time=1.119261 w00=0.243249323971 decomp=4x8 cc=gcc bin=./solver
+RESULT impl=serial attempt=4 M=80 N=80 P=1 T=1 iters=167 time=0.018229 w00=0.241097385417
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=3.851611 w00=0.243036155155
+RESULT impl=serial attempt=4 M=800 N=1200 P=1 T=1 iters=1824 time=29.214006 w00=0.243249323970
+RESULT impl=mpi attempt=5 M=80 N=80 P=1 T=1 iters=167 time=0.017609 w00=0.241097385417 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=80 N=80 P=2 T=1 iters=167 time=0.010509 w00=0.241097385417 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=80 N=80 P=4 T=1 iters=167 time=0.006508 w00=0.241097385417 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=1 T=1 iters=962 time=3.616396 w00=0.243036155155 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=2 T=1 iters=962 time=1.868157 w00=0.243036155155 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=4 T=1 iters=962 time=0.936995 w00=0.243036155155 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=8 T=1 iters=962 time=0.484125 w00=0.243036155155 decomp=2x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=16 T=1 iters=962 time=0.253247 w00=0.243036155155 decomp=4x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=400 N=600 P=32 T=1 iters=962 time=0.161899 w00=0.243036155155 decomp=4x8 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=1 T=1 iters=1824 time=27.334254 w00=0.243249323970 decomp=1x1 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=2 T=1 iters=1824 time=13.995514 w00=0.243249323971 decomp=1x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=4 T=1 iters=1824 time=7.003368 w00=0.243249323971 decomp=2x2 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=8 T=1 iters=1824 time=3.642709 w00=0.243249323971 decomp=2x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=16 T=1 iters=1824 time=1.807125 w00=0.243249323971 decomp=4x4 cc=gcc bin=./solver
+RESULT impl=mpi attempt=5 M=800 N=1200 P=32 T=1 iters=1824 time=1.106785 w00=0.243249323971 decomp=4x8 cc=gcc bin=./solver
+
+
+PS:
+
+Read file <table2.1647726.err> for stderr output of this job.
+

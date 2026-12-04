@@ -1,0 +1,35 @@
+#BSUB -J table3
+#BSUB -W 00:30
+#BSUB -n 32
+#BSUB -x
+#BSUB -R "span[ptile=16]"
+#BSUB -o table3.%J.out
+#BSUB -e table3.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+export SHOW_AFFINITY=
+echo "LSB_MCPU_HOSTS=$LSB_MCPU_HOSTS"
+run2() {
+    export OMP_NUM_THREADS=$2
+    mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --map-by socket:PE=$2 --bind-to core -np $1 ./bind.sh ./solver $3 $4
+}
+run4() {
+    export OMP_NUM_THREADS=$1
+    mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --map-by ppr:1:socket:PE=$1 --bind-to core -np 4 ./bind.sh ./solver $2 $3 \
+        || { echo "== fallback map-by socket:PE=$1"; mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --map-by socket:PE=$1 --bind-to core -np 4 ./bind.sh ./solver $2 $3; }
+}
+for rep in 1 2; do
+    ../01_serial/solver 80 80
+    ../01_serial/solver 400 600
+    ../01_serial/solver 800 1200
+    run2 1 4 80 80
+    run2 2 4 80 80
+    for t in 1 2 4 8; do run2 2 $t 400 600; done
+    for t in 1 2 4 8; do run4 $t 800 1200; done
+done
+export SHOW_AFFINITY=1
+for t in 1 8; do
+    echo "== bindings for P=4 T=$t" >&2
+    export OMP_NUM_THREADS=$t
+    mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --report-bindings --map-by ppr:1:socket:PE=$t --bind-to core -np 4 ./bind.sh ./solver 80 80 > /dev/null
+done

@@ -8,7 +8,7 @@
 #include "decomp.h"
 #include "solver.h"
 
-const int ATTEMPT = 1;
+const int ATTEMPT = 2;
 
 #if defined(__ibmxl__) || defined(__xlC__)
 const char *const COMPILER = "xl";

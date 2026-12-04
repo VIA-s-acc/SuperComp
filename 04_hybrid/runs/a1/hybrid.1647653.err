@@ -1,0 +1,6 @@
+(perl locale warnings removed; binding lines cut at 110 characters)
+WARNING: 1x2 blocks have node ratio 2.026 outside [1/2, 2]
+== bindings for P=2 T=8
+[polus-c3-ib.bmc.hpc.cs.msu.ru:160371] MCW rank 1 bound to socket 0[core 1[hwt 0-7]]: [......../BBBBBBBB/.....
+[polus-c3-ib.bmc.hpc.cs.msu.ru:160371] MCW rank 0 bound to socket 0[core 0[hwt 0-7]]: [BBBBBBBB/......../.....
+WARNING: 1x2 blocks have node ratio 2.026 outside [1/2, 2]

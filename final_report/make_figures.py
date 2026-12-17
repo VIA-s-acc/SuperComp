@@ -192,10 +192,42 @@ def binding_hybrid():
     fig.savefig(OUT / "binding_hybrid.png")
 
 
+def efficiency_all(mpi):
+    omp = rows(ROOT / "02_openmp" / "results" / "table1.csv")
+    hyb = rows(ROOT / "04_hybrid" / "results" / "table3.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), dpi=150)
+    for ax, (M, N) in zip(axes, [(400, 600), (800, 1200)]):
+        ax.axhline(1, linestyle=(0, (4, 3)), color=MUTED, linewidth=1.1, label="идеальная")
+        series = [
+            ("omp", "OpenMP (табл. 1)", [(int(r["threads"]), float(r["speedup"]) / int(r["threads"])) for r in omp
+                                          if (int(r["M"]), int(r["N"])) == (M, N)], "^"),
+            ("mpi", "MPI (табл. 2)", [(r["procs"], r["speedup"] / r["procs"]) for r in mpi
+                                       if (r["M"], r["N"]) == (M, N)], "o"),
+            ("hybrid", "MPI + OpenMP (табл. 3)",
+             [(int(r["procs"]) * int(r["threads"]), float(r["speedup"]) / (int(r["procs"]) * int(r["threads"])))
+              for r in hyb if (int(r["M"]), int(r["N"])) == (M, N)], "s"),
+        ]
+        for key, label, pts, marker in series:
+            if pts:
+                xs, ys = zip(*sorted(pts))
+                ax.plot(xs, ys, color=COLORS[key], linewidth=2, marker=marker, markersize=6.5,
+                        markeredgecolor="white", markeredgewidth=1.3, label=label)
+        ax.set_xscale("log", base=2)
+        ticks = [1, 2, 4, 8, 16, 32]
+        ax.set_xticks(ticks, [str(t) for t in ticks])
+        ax.set_xlim(0.85, 40)
+        ax.set_ylim(0, 1.25)
+        style(ax, "Число ядер", "Эффективность = ускорение / число ядер", f"Сетка {M}×{N}")
+        ax.legend(frameon=False, loc="lower left", labelcolor=INK, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "efficiency_all.png")
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     mpi = mpi_rows()
     speedup_all(mpi)
+    efficiency_all(mpi)
     speedup_mpi(mpi)
     speedup_hybrid(mpi)
     binding_hybrid()

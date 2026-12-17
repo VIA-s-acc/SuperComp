@@ -3,10 +3,12 @@
 #include <cstring>
 #include <vector>
 #include "gpu.h"
+#include "problem.h"
 
 struct Gpu {
     int ni, nj, s;
     size_t n;
+    double ih1, ih2;
     std::vector<double> D, w, r, p, Ap;
     double t[GT_COUNT];
 };
@@ -22,36 +24,41 @@ int gpu_select(int, char *name, size_t len)
     return 1;
 }
 
-Gpu *gpu_create(int ni, int nj, int s, size_t n, const double *D, const double *w, const double *r)
+Gpu *gpu_create(int M, int N, int i0, int ni, int j0, int nj)
 {
     Gpu *g = new Gpu;
     for (int i = 0; i < GT_COUNT; i++)
         g->t[i] = 0;
     g->ni = ni;
     g->nj = nj;
-    g->s = s;
-    g->n = n;
-    g->D.assign(D, D + n);
-    g->w.assign(w, w + n);
-    g->r.assign(r, r + n);
-    g->p.assign(n, 0);
-    g->Ap.assign(n, 0);
+    g->s = nj + 2;
+    g->n = size_t(ni + 2) * (nj + 2);
+    double h1 = (B1 - A1) / M, h2 = (B2 - A2) / N;
+    g->ih1 = 1 / (h1 * h1);
+    g->ih2 = 1 / (h2 * h2);
+    g->D.assign(g->n, 0);
+    g->w.assign(g->n, 0);
+    g->r.assign(g->n, 0);
+    g->p.assign(g->n, 0);
+    g->Ap.assign(g->n, 0);
+    double t0 = now();
+    for (int li = 0; li <= ni + 1; li++)
+        for (int lj = 0; lj <= nj + 1; lj++) {
+            int k = li * g->s + lj;
+            node_coeffs(M, N, i0, j0, ni, nj, h1, h2, li, lj, g->D[k], g->w[k], g->r[k]);
+        }
+    g->t[GT_SETUP] += now() - t0;
     return g;
 }
 
-void gpu_destroy(Gpu *g, double *seconds)
-{
-    *seconds = 0;
-    delete g;
-}
-
-void gpu_times(const Gpu *g, double t[GT_COUNT])
+void gpu_destroy(Gpu *g, double t[GT_COUNT])
 {
     for (int i = 0; i < GT_COUNT; i++)
         t[i] = g->t[i];
+    delete g;
 }
 
-double gpu_start(Gpu *g, double ih1, double ih2)
+double gpu_start(Gpu *g)
 {
     double t0 = now();
     const int s = g->s;
@@ -59,7 +66,7 @@ double gpu_start(Gpu *g, double ih1, double ih2)
     for (int li = 1; li <= g->ni; li++)
         for (int lj = 1; lj <= g->nj; lj++) {
             int k = li * s + lj;
-            double aw = g->D[k] * g->w[k] - ih1 * (g->w[k - s] + g->w[k + s]) - ih2 * (g->w[k - 1] + g->w[k + 1]);
+            double aw = g->D[k] * g->w[k] - g->ih1 * (g->w[k - s] + g->w[k + s]) - g->ih2 * (g->w[k - 1] + g->w[k + 1]);
             double rk = g->r[k] - aw, z = rk / g->D[k];
             g->r[k] = rk;
             g->p[k] = z;
@@ -69,7 +76,7 @@ double gpu_start(Gpu *g, double ih1, double ih2)
     return zr;
 }
 
-void gpu_ap(Gpu *g, double ih1, double ih2, double sums[2])
+void gpu_ap(Gpu *g, double sums[2])
 {
     double t0 = now();
     const int s = g->s;
@@ -77,7 +84,7 @@ void gpu_ap(Gpu *g, double ih1, double ih2, double sums[2])
     for (int li = 1; li <= g->ni; li++)
         for (int lj = 1; lj <= g->nj; lj++) {
             int k = li * s + lj;
-            double pk = g->p[k], a = g->D[k] * pk - ih1 * (g->p[k - s] + g->p[k + s]) - ih2 * (g->p[k - 1] + g->p[k + 1]);
+            double pk = g->p[k], a = g->D[k] * pk - g->ih1 * (g->p[k - s] + g->p[k + s]) - g->ih2 * (g->p[k - 1] + g->p[k + 1]);
             g->Ap[k] = a;
             pap += a * pk;
             pp += pk * pk;

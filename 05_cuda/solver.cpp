@@ -7,10 +7,10 @@
 #include "decomp.h"
 #include "solver.h"
 
-const int ATTEMPT = 1;
-const char *const GT_NAMES[GT_COUNT] = {"alloc", "h2d", "k_start", "k_ap", "k_update", "k_direction", "k_reduce",
-                                        "k_halo", "d2h", "free_gpu"};
-const char *const CT_NAMES[CT_COUNT] = {"mpi_halo", "mpi_allreduce", "free"};
+const int ATTEMPT = 2;
+const char *const GT_NAMES[GT_COUNT] = {"alloc", "k_setup", "k_start", "k_ap", "k_update", "k_direction",
+                                        "k_reduce", "k_halo", "h2d", "d2h", "free"};
+const char *const CT_NAMES[CT_COUNT] = {"mpi_halo", "mpi_allreduce"};
 
 static bool gather_dump(const char *path, const Grid &g, MPI_Comm cart, int rank)
 {
@@ -83,7 +83,6 @@ static int run(int argc, char **argv)
     MPI_Barrier(cart);
     double t0 = MPI_Wtime();
     Grid g(M, N, i0, ni, j0, nj);
-    setup(g, fictitious_coeffs);
     double t_setup = MPI_Wtime() - t0;
     double gt[GT_COUNT], ct[CT_COUNT];
     int iters;
@@ -108,7 +107,7 @@ static int run(int argc, char **argv)
     if (rank == 0) {
         std::printf("RESULT impl=cuda attempt=%d M=%d N=%d P=%d T=1 iters=%d time=%.6f w00=%.12f decomp=%dx%d gpu=%s gpus_per_node=%d\n",
                     ATTEMPT, M, N, size, iters, times[0], w00, d.px, d.py, gpu_name, gpus);
-        std::printf("TIMES M=%d N=%d P=%d iters=%d total=%.6f setup=%.6f", M, N, size, iters, times[0], times[1]);
+        std::printf("TIMES impl=cuda M=%d N=%d P=%d iters=%d total=%.6f host_alloc=%.6f", M, N, size, iters, times[0], times[1]);
         for (int i = 0; i < GT_COUNT; i++)
             std::printf(" %s=%.6f", GT_NAMES[i], times[2 + i]);
         for (int i = 0; i < CT_COUNT; i++)

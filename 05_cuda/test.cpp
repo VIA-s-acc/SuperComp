@@ -36,7 +36,6 @@ static Run solve(MPI_Comm comm, int M, int N, double delta, int max_iter)
     split(M - 1, d.px, coords[0], i0, ni);
     split(N - 1, d.py, coords[1], j0, nj);
     Grid g(M, N, i0, ni, j0, nj);
-    setup(g, fictitious_coeffs);
     double gt[GT_COUNT], ct[CT_COUNT];
     Run run;
     {

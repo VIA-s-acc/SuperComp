@@ -1,0 +1,25 @@
+#BSUB -J cuda
+#BSUB -W 00:20
+#BSUB -n 2
+#BSUB -gpu "num=2"
+#BSUB -R "span[hosts=1]"
+#BSUB -o cuda.%J.out
+#BSUB -e cuda.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+/usr/local/cuda/bin/nvcc --version | tail -2
+nvidia-smi --query-gpu=index,name,memory.total --format=csv
+echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
+mpiexec -np 1 ./run_tests
+mpiexec -np 2 ./run_tests
+../01_serial/solver 80 80
+../01_serial/solver 400 600
+../01_serial/solver 800 1200
+for g in "80 80" "400 600" "800 1200"; do
+    for p in 1 2; do
+        mpiexec -np $p ./solver $g
+    done
+done
+for p in 1 2; do
+    mpiexec -np $p ./solver 14000 21000 1e-6 --max-iter 50
+done

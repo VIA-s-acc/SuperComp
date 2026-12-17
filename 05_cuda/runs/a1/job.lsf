@@ -1,7 +1,6 @@
 #BSUB -J cuda
 #BSUB -W 00:20
 #BSUB -n 2
-#BSUB -x
 #BSUB -gpu "num=2"
 #BSUB -R "span[hosts=1]"
 #BSUB -o cuda.%J.out

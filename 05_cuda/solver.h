@@ -11,41 +11,13 @@
 struct Grid {
     int M, N, i0, ni, j0, nj, s;
     double h1, h2;
-    size_t n, stride;
-    std::vector<double> mem;
-    std::vector<unsigned char> zone;
-    double *D, *w, *r, *p, *Ap;
+    size_t n;
+    std::vector<double> w;
 
     Grid(int M_, int N_, int i0_, int ni_, int j0_, int nj_)
         : M(M_), N(N_), i0(i0_), ni(ni_), j0(j0_), nj(nj_), s(nj_ + 2), h1((B1 - A1) / M_), h2((B2 - A2) / N_),
-          n(size_t(ni_ + 2) * (nj_ + 2)), stride((n + 8191) / 8192 * 8192 + 1664), mem(5 * stride, 0), zone(n, 0),
-          D(&mem[0]), w(&mem[stride]), r(&mem[2 * stride]), p(&mem[3 * stride]), Ap(&mem[4 * stride]) {}
+          n(size_t(ni_ + 2) * (nj_ + 2)), w(n, 0) {}
 };
-
-enum { ZONE_INSIDE = 0, ZONE_CUT = 1, ZONE_FICTITIOUS = 2, ZONES = 3 };
-
-typedef void (*Coeffs)(double x, double y, double h1, double h2, double &Q, double &F);
-
-inline void setup(Grid &g, Coeffs coeffs)
-{
-    const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2);
-    for (int li = 0; li <= g.ni + 1; li++)
-        for (int lj = 0; lj <= g.nj + 1; lj++) {
-            int i = g.i0 - 1 + li, j = g.j0 - 1 + lj, k = li * g.s + lj;
-            double x = A1 + i * g.h1, y = A2 + j * g.h2;
-            if (i == 0 || i == g.M || j == 0 || j == g.N) {
-                g.w[k] = v0(x, y);
-                continue;
-            }
-            if (li == 0 || li == g.ni + 1 || lj == 0 || lj == g.nj + 1)
-                continue;
-            double Q, F;
-            coeffs(x, y, g.h1, g.h2, Q, F);
-            g.D[k] = 2 * ih1 + 2 * ih2 + Q;
-            g.r[k] = F + Q * v0(x, y);
-            g.zone[k] = Q == 0 || F > 1 - 1e-9 ? ZONE_INSIDE : F < 1e-9 ? ZONE_FICTITIOUS : ZONE_CUT;
-        }
-}
 
 struct Halo {
     MPI_Comm cart;
@@ -129,27 +101,27 @@ inline std::vector<double> gather_field(const Grid &g, const double *field, bool
 
 inline std::vector<double> gather(const Grid &g, MPI_Comm cart)
 {
-    return gather_field(g, g.w, true, cart);
+    return gather_field(g, &g.w[0], true, cart);
 }
 
-enum CommTimer { CT_HALO, CT_ALLREDUCE, CT_FREE, CT_COUNT };
+enum CommTimer { CT_HALO, CT_ALLREDUCE, CT_COUNT };
 
 inline int cg(Grid &g, Halo &halo, double delta, int max_iter, double gt[GT_COUNT], double ct[CT_COUNT])
 {
-    const double ih1 = 1 / (g.h1 * g.h1), ih2 = 1 / (g.h2 * g.h2), weight = g.h1 * g.h2;
+    const double weight = g.h1 * g.h2;
     for (int i = 0; i < CT_COUNT; i++)
         ct[i] = 0;
-    Gpu *gpu = gpu_create(g.ni, g.nj, g.s, g.n, g.D, g.w, g.r);
+    Gpu *gpu = gpu_create(g.M, g.N, g.i0, g.ni, g.j0, g.nj);
 
-    double zr = gpu_start(gpu, ih1, ih2), t0 = MPI_Wtime();
+    double zr = gpu_start(gpu), t0 = MPI_Wtime();
     MPI_Allreduce(MPI_IN_PLACE, &zr, 1, MPI_DOUBLE, MPI_SUM, halo.cart);
     ct[CT_ALLREDUCE] += MPI_Wtime() - t0;
 
-    int it, iters = max_iter;
-    for (it = 1; it <= max_iter; it++) {
+    int iters = max_iter;
+    for (int it = 1; it <= max_iter; it++) {
         halo.exchange(gpu);
         double sums[2];
-        gpu_ap(gpu, ih1, ih2, sums);
+        gpu_ap(gpu, sums);
         t0 = MPI_Wtime();
         MPI_Allreduce(MPI_IN_PLACE, sums, 2, MPI_DOUBLE, MPI_SUM, halo.cart);
         ct[CT_ALLREDUCE] += MPI_Wtime() - t0;
@@ -172,9 +144,8 @@ inline int cg(Grid &g, Halo &halo, double delta, int max_iter, double gt[GT_COUN
         gpu_direction(gpu, beta);
     }
     ct[CT_HALO] = halo.mpi_time;
-    gpu_get_w(gpu, g.w);
-    gpu_times(gpu, gt);
-    gpu_destroy(gpu, &ct[CT_FREE]);
+    gpu_get_w(gpu, &g.w[0]);
+    gpu_destroy(gpu, gt);
     return iters;
 }
 

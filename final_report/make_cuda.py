@@ -61,7 +61,7 @@ CONFIGS = [
     ("openmp 1 x 20", "OpenMP, 20 нитей", 20, "20 ядер"),
     ("mpi 20 processes", "MPI, 20 процессов", 20, "20 ядер"),
     ("hybrid 2 x 10", "MPI + OpenMP, 2 × 10", 20, "20 ядер"),
-    ("hybrid 20 x 8", "MPI + OpenMP, 20 × 8", 20, "20 ядер, 160 потоков"),
+    ("hybrid 20 x 8", "MPI + OpenMP, 20 × 8", 20, "20 ядер, 8 нитей на ядро"),
     ("cuda 1 gpu", "MPI + CUDA, 1 GPU", 1, "1 GPU"),
     ("cuda 2 gpu", "MPI + CUDA, 2 GPU", 2, "2 GPU"),
 ]
@@ -88,9 +88,11 @@ def transposed(columns, parts):
     return "\n".join(lines) + "\n"
 
 
-def gpu_breakdown(path):
+def gpu_breakdown(path, big=None):
     _, times = parse(path)
-    cols = [t for t in times if t["impl"] == "cuda" and int(t["M"]) >= 400]
+    cols = [t for t in times if t["impl"] == "cuda" and int(t["M"]) >= 400 and (big is None or int(t["M"]) <= 1200)]
+    if big:
+        cols += [t for t in parse(big)[1] if t["impl"] == "cuda"]
     TABLES.mkdir(exist_ok=True)
     (TABLES / "cuda_gpu_times.tex").write_text(transposed(cols, GPU_PARTS))
     grids = []
@@ -169,8 +171,9 @@ def main():
     OUT.mkdir(exist_ok=True)
     small = sys.argv[1]
     print("\n".join(small_tables(small)))
-    gpu_breakdown(small)
-    if len(sys.argv) > 2:
+    big = sys.argv[2] if len(sys.argv) > 2 else None
+    gpu_breakdown(small, big)
+    if big:
         print("\n".join(bench(sys.argv[2])))
 
 

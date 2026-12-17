@@ -1,0 +1,103 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1667187: <bench> in cluster <MSUCluster> Done
+
+Job <bench> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Thu Dec 17 21:21:50 2026
+Job was executed on host(s) <20*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Thu Dec 17 22:00:27 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/05_cuda> was used as the working directory.
+Started at Thu Dec 17 22:00:27 2026
+Terminated at Thu Dec 17 22:07:27 2026
+Results reported at Thu Dec 17 22:07:27 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J bench
+#BSUB -W 00:30
+#BSUB -n 20
+#BSUB -x
+#BSUB -gpu "num=2"
+#BSUB -R "span[hosts=1]"
+#BSUB -o bench.%J.out
+#BSUB -e bench.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+export SHOW_AFFINITY=
+mem=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+if [ "$mem" -ge 15000 ]; then M=14000; N=21000; else M=12000; N=18000; fi
+K=50
+echo "GPU memory ${mem} MiB -> grid ${M}x${N}, ${K} iterations"
+nvidia-smi --query-gpu=index,name,memory.total --format=csv
+hyb() {
+    export OMP_NUM_THREADS=$2
+    mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY $3 -np $1 bench/bind.sh bench/hybrid $M $N 1e-6 --max-iter $K
+}
+echo "== cuda 1 gpu"
+mpiexec -np 1 ./solver $M $N 1e-6 --max-iter $K
+echo "== cuda 2 gpu"
+mpiexec -np 2 ./solver $M $N 1e-6 --max-iter $K
+echo "== mpi 20 processes"
+mpiexec --bind-to core --map-by core -np 20 bench/mpi $M $N 1e-6 --max-iter $K
+echo "== hybrid 2 x 10"
+hyb 2 10 "--map-by socket:PE=10 --bind-to core"
+echo "== hybrid 20 x 8"
+hyb 20 8 "--bind-to core --map-by core"
+echo "== openmp 1 x 20"
+hyb 1 20 "--bind-to none"
+echo "== serial"
+bench/serial $M $N 1e-6 --max-iter $K
+export SHOW_AFFINITY=1
+echo "== affinity check" >&2
+OMP_NUM_THREADS=8 mpiexec -x OMP_NUM_THREADS -x SHOW_AFFINITY --bind-to core --map-by core -np 20 bench/bind.sh bench/hybrid 80 80 > /dev/null
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   2453.33 sec.
+    Max Memory :                                 12589 MB
+    Average Memory :                             10675.32 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              24
+    Max Threads :                                209
+    Run time :                                   419 sec.
+    Turnaround time :                            2737 sec.
+
+The output (if any) follows:
+
+GPU memory 16280 MiB -> grid 14000x21000, 50 iterations
+index, name, memory.total [MiB]
+0, Tesla P100-SXM2-16GB, 16280 MiB
+1, Tesla P100-SXM2-16GB, 16280 MiB
+== cuda 1 gpu
+RESULT impl=cuda attempt=2 M=14000 N=21000 P=1 T=1 iters=50 time=3.978645 w00=0.000002729882 decomp=1x1 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=14000 N=21000 P=1 iters=50 total=3.978645 host_alloc=0.249244 alloc=0.032572 k_setup=0.014429 k_start=0.024403 k_ap=0.751789 k_update=1.597243 k_direction=0.906669 k_reduce=0.033335 k_halo=0.000000 h2d=0.000000 d2h=0.341187 free=0.024000 mpi_halo=0.000000 mpi_allreduce=0.000206
+== cuda 2 gpu
+RESULT impl=cuda attempt=2 M=14000 N=21000 P=2 T=1 iters=50 time=2.038757 w00=0.000002729882 decomp=1x2 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=14000 N=21000 P=2 iters=50 total=2.038757 host_alloc=0.132931 alloc=0.029500 k_setup=0.010651 k_start=0.012131 k_ap=0.350372 k_update=0.793542 k_direction=0.445323 k_reduce=0.020310 k_halo=0.001521 h2d=0.001967 d2h=0.204192 free=0.025324 mpi_halo=0.008465 mpi_allreduce=0.024038
+== mpi 20 processes
+RESULT impl=mpi attempt=3 M=14000 N=21000 P=20 T=1 iters=50 time=22.209123 w00=0.000002729881 decomp=4x5 cc=gcc bin=bench/mpi
+TIMES impl=mpi M=14000 N=21000 P=20 T=1 iters=50 total=22.209123 setup=1.898014 start=0.173757 ap=5.224309 update=8.754190 direction=5.191848 mpi_halo=0.674456 mpi_allreduce=1.462412
+== hybrid 2 x 10
+RESULT impl=hybrid attempt=3 M=14000 N=21000 P=2 T=10 iters=50 time=23.704989 w00=0.000002729881 decomp=1x2 cc=gcc bin=bench/hybrid
+TIMES impl=hybrid M=14000 N=21000 P=2 T=10 iters=50 total=23.704989 setup=2.383138 start=0.172060 ap=5.713358 update=9.448922 direction=5.549997 mpi_halo=0.994285 mpi_allreduce=1.414091
+== hybrid 20 x 8
+RESULT impl=hybrid attempt=3 M=14000 N=21000 P=20 T=8 iters=50 time=20.424452 w00=0.000002729881 decomp=4x5 cc=gcc bin=bench/hybrid
+TIMES impl=hybrid M=14000 N=21000 P=20 T=8 iters=50 total=20.424452 setup=1.412448 start=0.154746 ap=5.064697 update=8.685531 direction=4.878307 mpi_halo=0.271764 mpi_allreduce=0.797559
+== openmp 1 x 20
+RESULT impl=hybrid attempt=3 M=14000 N=21000 P=1 T=20 iters=50 time=25.456282 w00=0.000002729881 decomp=1x1 cc=gcc bin=bench/hybrid
+TIMES impl=hybrid M=14000 N=21000 P=1 T=20 iters=50 total=25.456282 setup=3.057199 start=0.360880 ap=6.352823 update=10.108441 direction=5.575486 mpi_halo=0.000111 mpi_allreduce=0.000950
+== serial
+RESULT impl=serial attempt=4 M=14000 N=21000 P=1 T=1 iters=50 time=316.613188 w00=0.000002729881
+TIMES impl=serial M=14000 N=21000 P=1 T=1 iters=50 total=316.613188 setup=24.213421 start=3.520346 ap=77.800169 update=146.024558 direction=65.054250
+
+
+PS:
+
+Read file <bench.1667187.err> for stderr output of this job.
+

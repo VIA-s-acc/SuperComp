@@ -1,0 +1,21 @@
+== affinity check
+rank 0: allowed 0-1 -> GOMP_CPU_AFFINITY=0 1 
+rank 1: allowed 8-9 -> GOMP_CPU_AFFINITY=8 9 
+rank 2: allowed 16-17 -> GOMP_CPU_AFFINITY=16 17 
+rank 3: allowed 24-25 -> GOMP_CPU_AFFINITY=24 25 
+rank 4: allowed 32-33 -> GOMP_CPU_AFFINITY=32 33 
+rank 5: allowed 40-41 -> GOMP_CPU_AFFINITY=40 41 
+rank 6: allowed 48-49 -> GOMP_CPU_AFFINITY=48 49 
+rank 7: allowed 56-57 -> GOMP_CPU_AFFINITY=56 57 
+rank 8: allowed 64-65 -> GOMP_CPU_AFFINITY=64 65 
+rank 9: allowed 72-73 -> GOMP_CPU_AFFINITY=72 73 
+rank 10: allowed 80-81 -> GOMP_CPU_AFFINITY=80 81 
+rank 11: allowed 88-89 -> GOMP_CPU_AFFINITY=88 89 
+rank 12: allowed 96-97 -> GOMP_CPU_AFFINITY=96 97 
+rank 13: allowed 104-105 -> GOMP_CPU_AFFINITY=104 105 
+rank 14: allowed 112-113 -> GOMP_CPU_AFFINITY=112 113 
+rank 15: allowed 120-121 -> GOMP_CPU_AFFINITY=120 121 
+rank 16: allowed 128-129 -> GOMP_CPU_AFFINITY=128 129 
+rank 17: allowed 136-137 -> GOMP_CPU_AFFINITY=136 137 
+rank 18: allowed 144-145 -> GOMP_CPU_AFFINITY=144 145 
+rank 19: allowed 152-153 -> GOMP_CPU_AFFINITY=152 153 

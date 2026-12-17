@@ -1,0 +1,107 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1667186: <cuda> in cluster <MSUCluster> Done
+
+Job <cuda> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Thu Dec 17 21:21:50 2026
+Job was executed on host(s) <2*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <edu-cmc-skmodel26-609-08> in cluster <MSUCluster> at Thu Dec 17 21:21:50 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-08/05_cuda> was used as the working directory.
+Started at Thu Dec 17 21:21:50 2026
+Terminated at Thu Dec 17 21:22:45 2026
+Results reported at Thu Dec 17 21:22:45 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#BSUB -J cuda
+#BSUB -W 00:20
+#BSUB -n 2
+#BSUB -gpu "num=2"
+#BSUB -R "span[hosts=1]"
+#BSUB -o cuda.%J.out
+#BSUB -e cuda.%J.err
+export LC_ALL=C
+source /polusfs/setenv/setup.SMPI
+/usr/local/cuda/bin/nvcc --version | tail -2
+nvidia-smi --query-gpu=index,name,memory.total --format=csv
+echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
+mpiexec -np 1 ./run_tests
+mpiexec -np 2 ./run_tests
+../01_serial/solver 80 80
+../01_serial/solver 400 600
+../01_serial/solver 800 1200
+for g in "80 80" "400 600" "800 1200"; do
+    for p in 1 2; do
+        mpiexec -np $p ./solver $g
+    done
+done
+for p in 1 2; do
+    mpiexec -np $p ./solver 14000 21000 1e-6 --max-iter 50
+done
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   59.19 sec.
+    Max Memory :                                 2322 MB
+    Average Memory :                             794.44 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              5
+    Max Threads :                                14
+    Run time :                                   55 sec.
+    Turnaround time :                            55 sec.
+
+The output (if any) follows:
+
+Built on Thu_Oct_24_17:58:26_PDT_2019
+Cuda compilation tools, release 10.2, V10.2.89
+index, name, memory.total [MiB]
+0, Tesla P100-SXM2-16GB, 16280 MiB
+1, Tesla P100-SXM2-16GB, 16280 MiB
+CUDA_VISIBLE_DEVICES=0,1
+== 1 processes, device Tesla_P100-SXM2-16GB
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial    iters 167, w(0,0) = 0.241097385417
+PASS  gpu: 80x80 on 1 processes = CPU solution                   iters 167 / 167, max diff over all nodes 1.9e-15
+PASS  gpu: 41x67 on 1 processes = CPU solution                   iters 118 / 118, max diff over all nodes 7.0e-14
+PASS  gpu: 200x300 on 1 processes = CPU solution                 iters 507 / 507, max diff over all nodes 5.6e-12
+PASS  processes: 41x67 on 1 processes = 1 process                iters 118 / 118, max diff 0.0e+00
+PASS  max-iter: stops after 25 iterations                        iters 25
+OK: 0 failed
+== 2 processes, device Tesla_P100-SXM2-16GB
+PASS  reference: 80x80 gives 167 iterations, w(0,0) of serial    iters 167, w(0,0) = 0.241097385417
+PASS  gpu: 80x80 on 2 processes = CPU solution                   iters 167 / 167, max diff over all nodes 1.9e-15
+PASS  gpu: 41x67 on 2 processes = CPU solution                   iters 118 / 118, max diff over all nodes 7.0e-14
+PASS  gpu: 200x300 on 2 processes = CPU solution                 iters 507 / 507, max diff over all nodes 5.6e-12
+PASS  processes: 41x67 on 2 processes = 1 process                iters 118 / 118, max diff 6.7e-16
+PASS  max-iter: stops after 25 iterations                        iters 25
+OK: 0 failed
+RESULT impl=serial attempt=4 M=80 N=80 P=1 T=1 iters=167 time=0.021444 w00=0.241097385417
+RESULT impl=serial attempt=4 M=400 N=600 P=1 T=1 iters=962 time=4.538909 w00=0.243036155155
+RESULT impl=serial attempt=4 M=800 N=1200 P=1 T=1 iters=1824 time=34.388606 w00=0.243249323970
+RESULT impl=cuda attempt=2 M=80 N=80 P=1 T=1 iters=167 time=0.027964 w00=0.241097385417 decomp=1x1 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=80 N=80 P=1 iters=167 total=0.027964 host_alloc=0.000012 alloc=0.000364 k_setup=0.000037 k_start=0.000014 k_ap=0.001890 k_update=0.002085 k_direction=0.002060 k_reduce=0.006046 k_halo=0.000000 h2d=0.000000 d2h=0.004968 free=0.000251 mpi_halo=0.000000 mpi_allreduce=0.000330
+RESULT impl=cuda attempt=2 M=80 N=80 P=2 T=1 iters=167 time=0.055880 w00=0.241097385417 decomp=1x2 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=80 N=80 P=2 iters=167 total=0.055880 host_alloc=0.000014 alloc=0.000558 k_setup=0.000049 k_start=0.000017 k_ap=0.002367 k_update=0.002755 k_direction=0.002715 k_reduce=0.007774 k_halo=0.004874 h2d=0.002353 d2h=0.010187 free=0.000405 mpi_halo=0.001232 mpi_allreduce=0.001797
+RESULT impl=cuda attempt=2 M=400 N=600 P=1 T=1 iters=962 time=0.205213 w00=0.243036155154 decomp=1x1 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=400 N=600 P=1 iters=962 total=0.205213 host_alloc=0.000182 alloc=0.000934 k_setup=0.000036 k_start=0.000032 k_ap=0.019113 k_update=0.036069 k_direction=0.024246 k_reduce=0.034853 k_halo=0.000000 h2d=0.000000 d2h=0.028445 free=0.000696 mpi_halo=0.000000 mpi_allreduce=0.001689
+RESULT impl=cuda attempt=2 M=400 N=600 P=2 T=1 iters=962 time=0.268771 w00=0.243036155154 decomp=1x2 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=400 N=600 P=2 iters=962 total=0.268771 host_alloc=0.000099 alloc=0.001040 k_setup=0.000031 k_start=0.000019 k_ap=0.014106 k_update=0.022007 k_direction=0.015634 k_reduce=0.035491 k_halo=0.022924 h2d=0.010664 d2h=0.045186 free=0.000687 mpi_halo=0.010456 mpi_allreduce=0.016380
+RESULT impl=cuda attempt=2 M=800 N=1200 P=1 T=1 iters=1824 time=0.682950 w00=0.243249323970 decomp=1x1 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=800 N=1200 P=1 iters=1824 total=0.682950 host_alloc=0.000723 alloc=0.001160 k_setup=0.000074 k_start=0.000087 k_ap=0.103154 k_update=0.208644 k_direction=0.127034 k_reduce=0.069706 k_halo=0.000000 h2d=0.000000 d2h=0.053824 free=0.000924 mpi_halo=0.000000 mpi_allreduce=0.003346
+RESULT impl=cuda attempt=2 M=800 N=1200 P=2 T=1 iters=1824 time=0.685456 w00=0.243249323970 decomp=1x2 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=800 N=1200 P=2 iters=1824 total=0.685456 host_alloc=0.000406 alloc=0.001754 k_setup=0.000055 k_start=0.000050 k_ap=0.064073 k_update=0.116944 k_direction=0.076523 k_reduce=0.076304 k_halo=0.044379 h2d=0.022445 d2h=0.088819 free=0.000958 mpi_halo=0.021208 mpi_allreduce=0.029122
+RESULT impl=cuda attempt=2 M=14000 N=21000 P=1 T=1 iters=50 time=3.985424 w00=0.000002729882 decomp=1x1 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=14000 N=21000 P=1 iters=50 total=3.985424 host_alloc=0.250637 alloc=0.032682 k_setup=0.014417 k_start=0.024406 k_ap=0.751816 k_update=1.597212 k_direction=0.906704 k_reduce=0.033398 k_halo=0.000000 h2d=0.000000 d2h=0.344609 free=0.024126 mpi_halo=0.000000 mpi_allreduce=0.000202
+RESULT impl=cuda attempt=2 M=14000 N=21000 P=2 T=1 iters=50 time=2.211112 w00=0.000002729882 decomp=1x2 gpu=Tesla_P100-SXM2-16GB gpus_per_node=2
+TIMES impl=cuda M=14000 N=21000 P=2 iters=50 total=2.211112 host_alloc=0.134716 alloc=0.029554 k_setup=0.010633 k_start=0.012124 k_ap=0.349976 k_update=0.793341 k_direction=0.445229 k_reduce=0.020255 k_halo=0.001507 h2d=0.002173 d2h=0.387148 free=0.012400 mpi_halo=0.008814 mpi_allreduce=0.023800
+
+
+PS:
+
+Read file <cuda.1667186.err> for stderr output of this job.
+

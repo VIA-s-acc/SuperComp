@@ -1,5 +1,5 @@
 #BSUB -J bench
-#BSUB -W 00:45
+#BSUB -W 00:30
 #BSUB -n 20
 #BSUB -x
 #BSUB -gpu "num=2"

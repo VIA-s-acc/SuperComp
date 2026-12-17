@@ -35,3 +35,7 @@ final_report/*.toc
 final_report/*.fls
 final_report/*.fdb_latexmk
 final_report/*.synctex.gz
+05_cuda/run_tests
+05_cuda/solver_stub
+05_cuda/run_tests_stub
+05_cuda/dumps/

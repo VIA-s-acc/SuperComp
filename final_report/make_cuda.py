@@ -66,9 +66,42 @@ CONFIGS = [
     ("cuda 2 gpu", "MPI + CUDA, 2 GPU", 2, "2 GPU"),
 ]
 
-CPU_PARTS = ["setup", "start", "ap", "update", "direction", "mpi_halo", "mpi_allreduce"]
-GPU_PARTS = ["setup", "alloc", "h2d", "k_start", "k_ap", "k_update", "k_direction", "k_reduce", "k_halo", "d2h",
-             "mpi_halo", "mpi_allreduce", "free_gpu"]
+CPU_PARTS = [("setup", "заполнение коэффициентов"), ("start", "старт метода"), ("ap", "цикл $Ap$"),
+             ("update", "цикл обновления $w$, $r$"), ("direction", "цикл направления $p$"),
+             ("mpi_halo", "обмен гало (\\texttt{MPI\\_Sendrecv})"),
+             ("mpi_allreduce", "\\texttt{MPI\\_Allreduce}")]
+GPU_PARTS = [("host_alloc", "память на хосте"), ("alloc", "выделение памяти GPU"),
+             ("k_setup", "ядро коэффициентов"), ("k_start", "ядро старта"), ("k_ap", "ядро $Ap$"),
+             ("k_update", "ядро обновления"), ("k_direction", "ядро направления"),
+             ("k_reduce", "сложение частичных сумм"), ("k_halo", "ядра сборки и раскладки гало"),
+             ("h2d", "копирование хост $\\to$ GPU"), ("d2h", "копирование GPU $\\to$ хост"),
+             ("mpi_halo", "обмен гало (\\texttt{MPI\\_Sendrecv})"),
+             ("mpi_allreduce", "\\texttt{MPI\\_Allreduce}"), ("free", "освобождение памяти GPU")]
+
+
+def transposed(columns, parts):
+    lines = []
+    for key, name in parts:
+        lines.append(f"{name} & " + " & ".join(fmt(float(t.get(key, 0))) for t in columns) + " \\\\")
+    lines.append("\\midrule")
+    lines.append("всего & " + " & ".join(fmt(float(t["total"])) for t in columns) + " \\\\")
+    return "\n".join(lines) + "\n"
+
+
+def gpu_breakdown(path):
+    _, times = parse(path)
+    cols = [t for t in times if t["impl"] == "cuda" and int(t["M"]) >= 400]
+    TABLES.mkdir(exist_ok=True)
+    (TABLES / "cuda_gpu_times.tex").write_text(transposed(cols, GPU_PARTS))
+    grids = []
+    for t in cols:
+        g = f"${t['M']}\\times{t['N']}$"
+        if not grids or grids[-1][0] != g:
+            grids.append([g, 0])
+        grids[-1][1] += 1
+    first = " & ".join(f"\\multicolumn{{{n}}}{{c}}{{{g}}}" for g, n in grids)
+    second = " & ".join(f"{t['P']} GPU" for t in cols)
+    (TABLES / "cuda_gpu_head.tex").write_text(f"Статья & {first} \\\\\n & {second} \\\\\n")
 
 
 def bench(path):
@@ -91,22 +124,10 @@ def bench(path):
                     f"{f'{d:.0e}' if d else '0'} \\\\")
         plot.append((name, sp, eff))
 
-    cpu_rows, gpu_rows = [], []
-    for label, name, _, _ in CONFIGS:
-        if label not in tim:
-            continue
-        t = tim[label]
-        if label.startswith("cuda"):
-            loops = sum(float(t[k]) for k in ["k_start", "k_ap", "k_update", "k_direction", "k_reduce"])
-            gpu_rows.append(f"{name} & " + " & ".join(fmt(float(t[k])) for k in GPU_PARTS) +
-                            f" & {fmt(float(t['total']))} \\\\")
-        else:
-            vals = [float(t.get(k, 0)) for k in CPU_PARTS]
-            cpu_rows.append(f"{name} & " + " & ".join(fmt(v) for v in vals) + f" & {fmt(float(t['total']))} \\\\")
+    cpu_cols = [tim[label] for label, *_ in CONFIGS if label in tim and not label.startswith("cuda")]
     TABLES.mkdir(exist_ok=True)
     (TABLES / "bench_rows.tex").write_text("\n".join(rows) + "\n")
-    (TABLES / "bench_cpu_times.tex").write_text("\n".join(cpu_rows) + "\n")
-    (TABLES / "bench_gpu_times.tex").write_text("\n".join(gpu_rows) + "\n")
+    (TABLES / "bench_cpu_times.tex").write_text(transposed(cpu_cols, CPU_PARTS))
     (TABLES / "bench_size.tex").write_text(f"${M}\\times{N}$, {iters} итераций\n")
 
     fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4.2), dpi=150)
@@ -146,9 +167,11 @@ def style(ax, xlabel, ylabel, title):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    small, big = sys.argv[1], sys.argv[2]
+    small = sys.argv[1]
     print("\n".join(small_tables(small)))
-    print("\n".join(bench(big)))
+    gpu_breakdown(small)
+    if len(sys.argv) > 2:
+        print("\n".join(bench(sys.argv[2])))
 
 
 if __name__ == "__main__":
